@@ -84,6 +84,10 @@ export function restoreHarbor(s,p,record,hull){
  if(f.lengthSq()<.5||r.lengthSq()<.5||Math.abs(f.clone().normalize().dot(r.clone().normalize()))>.15)return false;
  s.p.copy(pose.p);s.v.set(0,0,0);s.forward.copy(f.normalize());s.right.copy(r.normalize());s.alt=s.p.distanceTo(s.body.center)-s.body.r;return true;
 }
+// The freight apron is separate from the captain's N-04 landing envelope.
+export function freightBerth(port){
+ return port.position.clone().addScaledVector(port.right,52).addScaledVector(port.forward,-72).addScaledVector(port.up,4);
+}
 export function harborMesh(p){
  if(meshes.has(p))return meshes.get(p);
  const faces=[],point=(x,y,z)=>p.position.clone().addScaledVector(p.right,x).addScaledVector(p.up,y).addScaledVector(p.forward,z);
@@ -93,6 +97,8 @@ export function harborMesh(p){
   [[0,1,5,4],[1,3,7,5],[3,2,6,7],[2,0,4,6],[4,5,7,6],[0,2,3,1]].forEach((q,i)=>quad(...q.map(k=>a[k]),col.map(v=>Math.round(v*[.69,.83,.58,.76,1,.43][i]))));
  };
  const ivory=[211,205,188],basalt=[70,79,85],amber=[255,182,69],blue=[115,223,247];
+ box(52,0,-72,35,1,36,basalt);
+ for(const side of [-1,1])box(52+side*16,1,-72,1,.4,34,amber);
  box(0,-18,0,150,18,180,basalt);box(0,-.1,0,78,.1,78,[101,112,119]);
  for(let i=0;i<48;i++){const a=i*Math.PI/24,b=a+Math.PI/24;
   quad(point(32*Math.cos(a),.08,32*Math.sin(a)),point(34*Math.cos(a),.08,34*Math.sin(a)),point(34*Math.cos(b),.08,34*Math.sin(b)),point(32*Math.cos(b),.08,32*Math.sin(b)),amber)}
