@@ -76,9 +76,9 @@ func build_lighting() -> void:
 
 func make_ui() -> void:
  var root = Control.new()
- root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  root.mouse_filter = Control.MOUSE_FILTER_IGNORE
  ui.add_child(root)
+ root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  hud.position = Vector2(24,24)
  hud.add_theme_font_size_override("font_size",20)
  root.add_child(hud)
@@ -94,15 +94,18 @@ func make_ui() -> void:
  for faction in ["Lantern Guild","Wakekeepers","Free Captains"]:
   var b = Button.new()
   b.text = "Enlist / resume · " + faction
-  b.pressed.connect(func(): if ready_world: net.join_faction(faction))
+  b.pressed.connect(func():
+   if ready_world:
+    net.join_faction(faction)
+  )
   menu.add_child(b)
  crosshair.text = "+"
  crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
  crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
- crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
  crosshair.hide()
  root.add_child(crosshair)
+ crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
  status_label.text = "Start the shared server with npm run multiplayer."
 
 func box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
