@@ -33,6 +33,17 @@ jobs:
           timeout 90 godot --headless --path desktop -- --smoke 2>&1 | tee /tmp/native.log
           grep -q ASHEN_NATIVE_SMOKE_OK /tmp/native.log
           ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/native.log
+      - name: Native client against real war server
+        run: |
+          export STATE_DIR=$(mktemp -d)
+          export XDG_DATA_HOME=$(mktemp -d)
+          npm run multiplayer > /tmp/war-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4178/api/war/health && break; sleep 1; done
+          timeout 40 godot --headless --path desktop -- --network-smoke 2>&1 | tee /tmp/native-network.log
+          grep -q ASHEN_NATIVE_NETWORK_OK /tmp/native-network.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' /tmp/native-network.log
       - name: Export Windows and Linux
         run: |
           mkdir -p desktop/build

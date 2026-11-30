@@ -19,6 +19,8 @@ var shot_clock = 0.0
 var mouse_turn = 0.0
 var weapon = Node3D.new()
 var crosshair = Label.new()
+var network_smoke = false
+var smoke_seq = -1
 
 func _ready() -> void:
  add_child(ui)
@@ -26,6 +28,8 @@ func _ready() -> void:
  add_child(terrain)
  if not terrain.load_world():
   status_label.text = "Canonical terrain missing. Run node desktop/tools/export-terrain.mjs"
+  if "--smoke" in OS.get_cmdline_user_args() or "--network-smoke" in OS.get_cmdline_user_args():
+   get_tree().quit(1)
   return
  terrain.build()
  build_lighting()
@@ -49,6 +53,10 @@ func _ready() -> void:
   else:
    print("ASHEN_NATIVE_SMOKE_OK")
    get_tree().quit(0)
+ elif "--network-smoke" in OS.get_cmdline_user_args():
+  network_smoke = true
+  get_tree().create_timer(20.0).timeout.connect(func(): get_tree().quit(1))
+  net.join_faction("Lantern Guild")
 
 func build_lighting() -> void:
  var environment = Environment.new()
@@ -154,6 +162,12 @@ func apply_snapshot(data: Dictionary) -> void:
   Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
   return
  var p: Dictionary = data.self
+ if network_smoke:
+  if smoke_seq < 0:
+   smoke_seq = int(p.seq)
+  elif int(p.seq) > smoke_seq:
+   print("ASHEN_NATIVE_NETWORK_OK")
+   get_tree().quit(0)
  target = Vector3(float(p.x),terrain.height(float(p.x),float(p.z)),float(p.z))
  heading = float(p.yaw)
  if menu.visible:
@@ -213,6 +227,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
  if not ready_world or net.snapshot.is_empty():
+  return
+ if network_smoke:
+  if not net.busy:
+   net.tick(.5,0.0,false)
   return
  actor.position = actor.position.lerp(target,1.0-exp(-delta*15.0))
  actor.rotation.y = lerp_angle(actor.rotation.y,-heading,1.0-exp(-delta*18.0))
