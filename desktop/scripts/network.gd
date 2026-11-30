@@ -13,6 +13,7 @@ var queued: Dictionary = {}
 func _ready() -> void:
  http = HTTPRequest.new()
  http.timeout = 5.0
+ http.max_redirects = 0
  add_child(http)
  http.request_completed.connect(completed)
  var configured = OS.get_environment("ASHEN_SERVER")
