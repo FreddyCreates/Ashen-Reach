@@ -18,12 +18,13 @@ const sky = new T.Group();
 const deck = new T.Group();
 const fleet = new T.Group();
 const vessel = new T.Group();
+const escort = new T.Group();
 const patrol = new T.Group();
 const fire = new T.Group();
 const fxGroup = new T.Group();
 
 scene.add(sky, deck, fleet, fxGroup);
-fleet.add(vessel, patrol, fire);
+fleet.add(vessel, patrol, fire, escort);
 
 const fleetAssets = new Map(), detailAssets = new Map(), deckAssets = new Map();
 const assets = new T.TextureLoader(), textures = new Map();
@@ -613,6 +614,12 @@ export function render(g, t) {
     }
   }
 
+  escort.visible = Boolean(g.convoy);
+  if (g.convoy) {
+    if (!escort.children.length) escort.add(asset(1).clone());
+    escort.position.set(g.convoy.x, 0, g.convoy.z);
+    escort.scale.setScalar(0.75);
+  }
   patrol.visible = fire.visible = !hangar;
   if (!hangar && !deck.visible) {
     sync(patrol, g.enemies, () => {
