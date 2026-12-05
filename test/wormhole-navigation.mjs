@@ -38,3 +38,19 @@ test('ship outside gate, on a different world, or already below clear orbit cann
  s.p.z*=-1;s.v.x=3_000_000;
  assert.equal(crossWormhole(s,p,relief),false);
 });
+
+test('Relay Crown restores the docked hull at its ferric berth across a fresh journey', async()=>{
+ const {dockHarbor,restoreHarbor}=await import('../dist/hearth-harbor.mjs');
+ const s=newJourney(0), pad=rallyFor(s.body), ledger={};
+ assert.equal(dockHarbor(s,pad,ledger,1),false);
+ reach(s,pad,45);
+ assert.ok(dockHarbor(s,pad,ledger,1));
+ const saved=JSON.parse(JSON.stringify(ledger.harbor)), fresh=newJourney(0);
+ assert.equal(saved.body,0);
+ assert.equal(saved.pad,'A-01');
+ assert.equal(restoreHarbor(fresh,rallyFor(fresh.body),saved,0),false);
+ assert.equal(restoreHarbor(fresh,rallyFor(fresh.body),{...saved,pad:'N-04'},1),false);
+ assert.ok(restoreHarbor(fresh,rallyFor(fresh.body),saved,1));
+ assert.deepEqual(fresh.p.toArray(),s.p.toArray());
+ assert.ok(harborStatus(pad,fresh).ready);
+});
