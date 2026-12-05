@@ -20,3 +20,14 @@ test('raiders split fire and the transport takes only nearby hostile hits', () =
   assert.equal(convoy.shield, 0);
   assert.equal(convoyOutcome(convoy, 100, 0), 'lost');
 });
+test('second wave screens a bomber whose lock ends when the bomber is destroyed', async()=>{
+ const {maneuverRaiders}=await import('../dist/convoy-defense.mjs');
+ const convoy=launchConvoy(), ships=convoyRaiders(2), captain={x:4};
+ for(let i=0;i<99;i++)assert.equal(maneuverRaiders(convoy,ships,captain,.05,i*.05),null);
+ const shot=maneuverRaiders(convoy,ships,captain,.06,5);
+ assert.ok(shot.torpedo);
+ assert.ok(hitConvoy(convoy,{...shot,x:convoy.x,z:convoy.z}));
+ assert.equal(convoy.shield,65);
+ ships.shift();
+ for(let i=0;i<200;i++)assert.equal(maneuverRaiders(convoy,ships,captain,.05,i*.05),null);
+});

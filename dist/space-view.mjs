@@ -630,6 +630,7 @@ export function render(g, t) {
     });
     sync(fire, g.shots, () => new T.Mesh(laserGeo, beams[0]), (o, p) => {
       o.material = beams[Number(p.enemy)];
+      o.scale.setScalar(p.torpedo ? 2.6 : 1);
       o.rotation.y = Math.atan2(p.dx, p.dz);
     });
   }
