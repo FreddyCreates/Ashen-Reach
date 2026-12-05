@@ -1,3 +1,4 @@
+import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome} from './convoy-defense.mjs';
 import {crossWormhole,wormholeAvailable} from './wormhole-navigation.mjs';
 import {WarClient} from './war-client.mjs';
 import {FACTIONS,rallyFor} from './warfront-geography.mjs';
@@ -27,7 +28,7 @@ import {comms,AgentHarness} from './ai-engine.mjs';
 
 const $=id=>document.getElementById(id),key='ashen-reach.captain.v1';
 let save={ship:0,sector:0,claims:[]};
-try{const v=JSON.parse(localStorage.getItem(key));if(v&&ships[v.ship]&&Number.isSafeInteger(v.sector)&&v.sector>=0&&Array.isArray(v.claims))save={ship:v.ship,sector:v.sector,claims:v.claims.filter(Number.isSafeInteger)}}catch{}
+try{const v=JSON.parse(localStorage.getItem(key));if(v&&ships[v.ship]&&Number.isSafeInteger(v.sector)&&v.sector>=0&&Array.isArray(v.claims))save={convoySecured:v.convoySecured===true,ship:v.ship,sector:v.sector,claims:v.claims.filter(Number.isSafeInteger)}}catch{}
 function persist(){try{localStorage.setItem(key,JSON.stringify(save))}catch{tell('Storage unavailable. This voyage lasts for this session.')}}
 let tick=cycle(),sector=Math.min(save.sector,frontier(tick)-1),g={impacts:[],ship:save.ship,mode:'hangar',world:world(sector,tick),x:0,z:2,bank:0,spirit:0,enemies:[],shots:[],hp:ships[save.ship].hull};
 let keys=new Set(),axis=[0,0],finger=null,overlay=true,fire=0,recharge=0,enemyFire=1,spiritFire=0,clock=0,notice=0,page=0;
@@ -94,10 +95,38 @@ function selectDestination(){
  panel('Flight computer','Select a bearing. Hold forward to engage the cruise drive.',[
  ...s.system.map(b=>[b.name,()=>{takeHelm();s.target=b;s.aim=true;audio.uiClick('confirm');unpause()}]),['Manual steering',()=>{takeHelm();s.aim=false;unpause()}]])
 }
-function patrol(){previousFlight=null;g.blockadeLink=false;g.impacts=[];g.mode='flight';g.x=0;g.z=4;g.shots=[];g.spirit=0;fire=0;enemyFire=2;
+function prepareSortie(){previousFlight=null;g.blockadeLink=false;g.impacts=[];g.mode='flight';g.x=0;g.z=4;g.shots=[];g.spirit=0;fire=0;enemyFire=2;
+}
+function patrol(){
+ prepareSortie();
  g.enemies=save.claims.includes(sector)&&!blockadeActive(ledger,sector)?[]:Array.from({length:Math.min(5,2+sector%4)},(_,i)=>({x:(i-1)*3,z:-7-i*1.6,base:-7-i*1.6,hp:3,phase:i*2}));
  unpause();tell(g.enemies.length?'Hostile patrol ahead. Align your ship and fire.':'Friendly orbit. Open the chart to travel.');
  if(g.enemies.length)comms.say('Astra [Tactical]', `Warning: Orbital patrol detected. ${g.enemies.length} hostile signatures in firing arc.`, 'urgent', 'combat');
+}
+function convoyBrief(){
+ const options=[['Bridge',bridge]];
+ let message='Hearth medical transport Mercy Bell is crossing Aurelia orbit. Keep its shield intact through two waves. In wave two, fighters screen a centerline bomber. Break its five-second lock by destroying it. Fly between the transport and incoming fire, break up the raiders, or summon your spirit.';
+ if(save.convoySecured)message='Mercy Bell reached the evacuation lane. Aurelia patrols now recognize your fleet.';
+ else if(sector!==0)options.unshift(['Plot Aurelia',()=>inspect(0)]);
+ else options.unshift(['Escort Mercy Bell',()=>{
+   prepareSortie();
+   g.convoy=launchConvoy();
+   g.enemies=convoyRaiders(1);
+   unpause();
+   tell('Mercy Bell on station. Intercept the first wave.');
+ }]);
+ panel('Operation Mercy Bell',message,options);
+}
+function endConvoy(outcome){
+ g.convoy=null;g.enemies=[];g.shots=[];
+ if(outcome==='secured'){
+   save.convoySecured=true;
+   if(!save.claims.includes(0))save.claims.push(0);
+   persist();
+   panel('Evacuation lane secured','Mercy Bell cleared the crossing. Aurelia is now friendly to your fleet.',[['Return to deck',deck]]);
+ }else{
+   panel('Escort ended',outcome==='lost'?'The escort was overwhelmed. The fleet can muster another rescue attempt.':'Your vessel withdrew. The evacuation lane remains contested.',[['Return to hangar',hangar]]);
+ }
 }
 function chart(){
  tick=cycle();
@@ -417,9 +446,10 @@ function bridge(){
 
  if(g.mode==='surface'){panel('Surface expedition','Your vessel remains at the landing coordinates.',[['Resume',unpause],['Board vessel',boardSurface]]);return}
 
+ if(g.convoy){panel('Mercy Bell escort','The engagement is paused.',[['Resume escort',unpause],['Withdraw escort',()=>endConvoy('withdrawn')]]);return}
  if(g.mode==='hangar'){hangar();return}
  panel(ships[g.ship].name+' bridge',g.world.name+' · '+save.claims.length+' claimed worlds on this device.',[
- ['Resume',unpause],['The Choir Line',campaignLog],['Free flight',launch],['Combat patrol',patrol],['Crew station',crewStation],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
+ ['Resume',unpause],['The Choir Line',campaignLog],['Free flight',launch],['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
 }
 function summon(){
  if(recharge>0){tell('Spirit returns in '+Math.ceil(recharge)+'s');return}
@@ -439,6 +469,7 @@ function interact(){
  if(g.mode==='journey'){selectDestination();return}
  if(g.mode==='survey'||g.mode==='navigation'){returnFlight();return}
  if(g.mode==='deck'){if(g.z>-4){tell('Approach the forward helm.');return}launch();return}
+ if(g.convoy)return;
  if(g.enemies.length){tell('Clear the orbital patrol first.');return}
  if(!save.claims.includes(sector)){
    save.claims.push(sector);persist();tell(g.world.name+' claimed. Fleet repaired.');
@@ -488,7 +519,7 @@ function actions(){
    b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};
    b.onlostpointercapture=()=>keys.delete('fire');
    button('Spirit',summon,a);
-   button(save.claims.includes(sector)?'Chart':'Claim',interact,a)
+   if(!g.convoy)button(save.claims.includes(sector)?'Chart':'Claim',interact,a)
  }
 }
 
@@ -565,11 +596,15 @@ function update(dt){
  g.impacts=g.impacts.filter(f=>(f.life-=dt)>0);fire-=dt;recharge=Math.max(0,recharge-dt);g.spirit=Math.max(0,g.spirit-dt);spiritFire-=dt;enemyFire-=dt;
  if(keys.has('fire')||keys.has(' '))shoot();
 
- for(const e of g.enemies){e.x+=Math.cos(clock+e.phase)*dt*1.6;e.z=e.base+Math.sin(clock*.5+e.phase)*.7}
+ if(g.convoy){
+  const torpedo=maneuverRaiders(g.convoy,g.enemies,g,dt,clock);
+  if(torpedo){g.shots.push(torpedo);audio.laser(true);tell('Torpedo away. Cover Mercy Bell!')}
+ }else for(const e of g.enemies){e.x+=Math.cos(clock+e.phase)*dt*1.6;e.z=e.base+Math.sin(clock*.5+e.phase)*.7}
  if(g.enemies.length&&enemyFire<=0){
-   enemyFire=1.6;const e=g.enemies[Math.floor(clock)%g.enemies.length],d=Math.hypot(g.x-e.x,g.z-e.z)||1;
+   enemyFire=1.6;const e=g.enemies[Math.floor(clock)%g.enemies.length];
+   const target=g.convoy?convoyTarget(g.convoy,g):g,d=Math.hypot(target.x-e.x,target.z-e.z)||1;
    audio.laser(true);
-   g.shots.push({x:e.x,z:e.z,dx:(g.x-e.x)/d*7,dz:(g.z-e.z)/d*7,enemy:true})
+   g.shots.push({x:e.x,z:e.z,dx:(target.x-e.x)/d*7,dz:(target.z-e.z)/d*7,enemy:true})
  }
  if(g.spirit>0&&spiritFire<=0&&g.enemies.length){
    spiritFire=.8;const e=g.enemies[0],x=g.x+1.9,d=Math.hypot(e.x-x,e.z-g.z)||1;
@@ -580,9 +615,12 @@ function update(dt){
  g.shots=g.shots.filter(b=>{
    b.x+=b.dx*dt;b.z+=b.dz*dt;
    if(b.enemy&&Math.hypot(b.x-g.x,b.z-g.z)<1){
-     g.hp-=Math.max(1,12-armorAbsorb(ledger));
+     g.hp-=Math.max(1,(b.torpedo?35:12)-armorAbsorb(ledger));
      audio.impact(true);addCameraShake(0.35);
      g.impacts.push({x:b.x,z:b.z,life:.25,duration:.25});return false
+   }
+   if(g.convoy&&hitConvoy(g.convoy,b)){
+     g.impacts.push({x:b.x,z:b.z,life:.35,duration:.35});return false
    }
    if(!b.enemy){
      const e=g.enemies.find(e=>e.hp>0&&Math.hypot(b.x-e.x,b.z-e.z)<1.24);
@@ -597,6 +635,12 @@ function update(dt){
  });
 
  const n=g.enemies.length;g.enemies=g.enemies.filter(e=>e.hp>0);
+ if(g.convoy){
+  const result=convoyOutcome(g.convoy,g.hp,g.enemies.length);
+  if(result==='reinforcements'){g.enemies=convoyRaiders(2);tell('Second wave inbound. Hold the lane.')}
+  else if(result!=='fighting')endConvoy(result);
+  return
+ }
  if(n&&!g.enemies.length){
   if(g.hp>0&&blockadeActive(ledger,sector)){
    if(g.blockadeLink){transact(()=>clearBlockade(ledger,sector,true));receipt('Recovered the Nine Lanterns');tell('Convoy recovered. Open The Choir Line on your bridge.')}
@@ -792,7 +836,9 @@ function frame(now){
   const nav=g.mode==='navigation'?orbitReadout(g.trajectory):null;
   const tracked=g.mode==='journey'&&g.journey.trackStation&&stationFor(ledger,sector);
   const portStatus=g.mode==='journey'?harborStatus(harborFor(g.journey.body,relief),g.journey):null;
-  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus&&g.journey.harborApproach?'N-04 APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':('Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
+  const bomber=g.convoy&&g.enemies.find(ship=>ship.role==='torpedo');
+  const threat=bomber?' · Center bomber locks in '+Math.ceil(5-bomber.lock)+'s':'';
+  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus&&g.journey.harborApproach?'N-04 APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
   label('help',overlay?'':g.mode==='surface'&&war?'W/S · Move  A/D · Aim  Space · Fire  F · Loot':g.mode==='surface'?'W/S · Walk  A/D · Turn  Space · Fire  F · Collect':g.mode==='journey'?'W/S · Drive　 A/D · Turn　 I/K · Pitch　 U/J · Lift　 F · Bearing　 V · Cam':g.mode==='survey'?'W/S · Thrust　 A/D · Turn　 U/J · Climb / descend　 F · Orbit　 V · Cam':g.mode==='navigation'?'W/S · Prograde / retrograde　 A/D · Radial burn　 F · Patrol':g.mode==='deck'?'WASD / arrows · Walk　 Drag · Look　 F · Helm':'WASD / arrows · Fly　 Space · Fire　 E · Spirit　 F · Claim　 V · Cam');

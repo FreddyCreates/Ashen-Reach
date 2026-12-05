@@ -10,6 +10,10 @@ The 0.7 baseline has three selectable hulls, walkable decks, a four-body continu
 
 Claims, mining, district accounts and navigator history use browser storage. Colony infrastructure follows a reproducible quarter-hour clock. The optional observatory publishes frontier checkpoints. Geographic docks, walkable planetary cities, planet-to-planet NPC freight and shared online ownership are production milestones. The following sections distinguish the opening chapter from the continuation designed for later releases.
 
+### Operation Mercy Bell
+
+From the bridge at Aurelia, select **Convoy defense** and **Escort Mercy Bell**. Two waves of raiders divide their fire between the captain and a medical transport. Incoming bolts can strike either ship. Move ahead of the transport to intercept a volley, steer into a firing lane, or summon the ship spirit. The HUD tracks the transport shield and wave. Losing either ship ends the escort. Withdrawal or reload during combat restarts the sortie on the next attempt. Victory records the evacuation and gives the fleet friendly patrol access in Aurelia on that save.
+
 ## The first playable chapter · The Choir Line
 
 1. **Aurelia.** Recover four units of ferrite from the highlands. The material will rebuild a repeater strong enough to separate the roll call from ordinary drive noise.

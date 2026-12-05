@@ -95,10 +95,11 @@ export function drawFallback(b,g,t,angle){
  return}
  const scale=Math.min(w/21,h/23),cx=w*.5,cy=h*.69;
  const draw=(id,x,y,width,angle)=>{const im=image('flight-'+id);if(!im)return;b.save();b.translate(x,y);b.rotate(angle);b.drawImage(im,-width/2,-width/2,width,width);b.restore()};
+ if(g.convoy)draw(1,cx+(g.convoy.x-g.x)*scale,cy+(g.convoy.z-g.z)*scale,scale*5,0);
  for(const e of g.enemies)draw(3,cx+(e.x-g.x)*scale,cy+(e.z-g.z)*scale,scale*4.2,Math.PI);
  for(const side of [-1,1])flare(b,cx+side*[.91,1.49,1.2][g.ship]*scale,cy+scale*1.48,scale*.43,'#6abfd0');
  draw(g.ship,cx,cy,scale*6.8,g.bank*.09);
  for(const hit of g.impacts){b.globalAlpha=Math.max(0,hit.life/hit.duration);flare(b,cx+(hit.x-g.x)*scale,cy+(hit.z-g.z)*scale,(1.35-hit.life/hit.duration)*scale*(hit.duration>.3?2:1),'#ffc17d')}b.globalAlpha=1;
- b.lineCap='round';for(const p of g.shots){const x=cx+(p.x-g.x)*scale,y=cy+(p.z-g.z)*scale;b.strokeStyle=p.enemy?'#ff9478':'#b8f8ff';b.lineWidth=3;b.beginPath();b.moveTo(x,y);b.lineTo(x+p.dx*.035*scale,y+p.dz*.035*scale);b.stroke()}
+ b.lineCap='round';for(const p of g.shots){const x=cx+(p.x-g.x)*scale,y=cy+(p.z-g.z)*scale;b.strokeStyle=p.torpedo?'#fff09b':p.enemy?'#ff9478':'#b8f8ff';b.lineWidth=p.torpedo?8:3;b.beginPath();b.moveTo(x,y);b.lineTo(x+p.dx*.035*scale,y+p.dz*.035*scale);b.stroke()}
  if(g.spirit>0){const x=cx+1.9*scale,y=cy+Math.sin(t*3)*4;flare(b,x,y,16,'#65ffe2');b.strokeStyle='#79dacb';b.beginPath();b.ellipse(x,y,14,6,t*.7,0,Math.PI*2);b.stroke()}
 }
