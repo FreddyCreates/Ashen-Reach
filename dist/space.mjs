@@ -83,7 +83,7 @@ function launch(){
   const restored=resumeLanding(g.crew,g.ship,sector);
   if(!restored&&g.crew.duty==='helm'){relieveNavigator(g.crew);receipt('Flight order released after system change')}
   g.journey=restored||newJourney(sector);
-  if(!restored&&sector===1&&restoreHarbor(g.journey,harborFor(g.journey.body,relief),ledger.harbor,g.ship))g.journey.alt=g.journey.p.distanceTo(g.journey.body.center)-g.journey.body.r-relief(g.journey.body,g.journey.p.clone().sub(g.journey.body.center).normalize());
+  if(!restored&&restoreHarbor(g.journey,planetaryBerth(g.journey.body),ledger.harbor,g.ship))g.journey.alt=g.journey.p.distanceTo(g.journey.body.center)-g.journey.body.r-relief(g.journey.body,g.journey.p.clone().sub(g.journey.body.center).normalize());
  }
  audio.warpJump();
  g.mode='journey';unpause();tell('Push forward to approach. Steer to explore. Hold Climb to lift off.');
@@ -385,6 +385,7 @@ function gateApproach(j,p,toWarfront){
  receipt('Wormhole transit to '+p.name+' approach');
  tell('Wormhole crossed. Landing assist is guiding you to '+p.id+'.');
 }
+function planetaryBerth(body){return body.id===0?rallyFor(body):harborFor(body,relief)}
 function warfront(message=''){
  const j=g.mode==='journey'?g.journey:null,p=j&&rallyFor(j.body),status=harborStatus(p,j);
  const opts=[];
@@ -394,6 +395,18 @@ function warfront(message=''){
   if(wormholeAvailable(j,p,relief))opts.push(['Use Relay Crown wormhole',()=>gateApproach(j,p,true)]);
   opts.push(['Request Relay Crown approach',()=>{takeHelm();aiHarness.setAutopilot(null);j.warRally=true;requestApproach(j,p);unpause();tell('Relay Crown approach engaged.') }]);
   if(status?.ready){
+   const parked=ledger.harbor?.pad===p.id&&ledger.harbor.hull===g.ship;
+   if(parked){
+    opts.push(['Depart A-01',()=>{
+     transact(()=>{delete ledger.harbor;return 'Berth released'});
+     j.aim=false;unpause();tell('Landing gear released. Hold Climb to leave Relay Crown.');
+    }]);
+   }else{
+    opts.push(['Secure A-01 landing gear',()=>{
+     const result=transact(()=>dockHarbor(j,p,ledger,g.ship)?'Landing gear secured at Relay Crown.':'Landing envelope lost.');
+     warfront(result);
+    }]);
+   }
    opts.push(['Resume saved character',()=>joinWar()]);
    for(const f of FACTIONS)opts.push(['Enlist · '+f,()=>joinWar(f)]);
   }
@@ -533,7 +546,7 @@ function update(dt){
   if(Object.values(manual).some(Boolean)){s.harborApproach=false;s.warRally=false;if(ledger.harbor){transact(()=>{delete ledger.harbor;return 'Berth released'})}}
   if(g.crew.duty==='helm'&&Object.values(manual).some(Boolean)){takeHelm();s.aim=false}
   if(s.harborApproach){
-   if(advanceApproach(s,s.warRally?rallyFor(s.body):harborFor(s.body,relief),dt,relief)){tell(s.warRally?'Relay Crown landing envelope reached. Open Warfront.':'N-04 landing envelope reached. Open Harbor to secure landing gear.');s.warRally=false;actions()}
+   if(advanceApproach(s,planetaryBerth(s.body),dt,relief)){tell(s.warRally?'Relay Crown landing envelope reached. Open Warfront.':'N-04 landing envelope reached. Open Harbor to secure landing gear.');s.warRally=false;actions()}
   }else if(g.crew.duty==='helm'){
    const event=advanceLanding(g.crew,s,dt);
    crewCheckpointAge+=dt;
@@ -700,7 +713,7 @@ function updateFlightInstruments(){
  if(!s)return;
  el.classList.toggle('cockpit-frame',cameraMode==='cockpit'&&!physicalCockpit);
  const normal=s.p.clone().sub(s.body.center).normalize();
- const port=s.harborApproach?(s.warRally?rallyFor(s.body):harborFor(s.body,relief)):null;
+ const port=s.harborApproach?(planetaryBerth(s.body)):null;
  const bearing=(port?port.position:s.target.center).clone().sub(s.p);
  const vertical=s.v.dot(normal),north=normal.clone().multiplyScalar(-normal.y);north.y+=1;
  if(north.lengthSq()<1e-10)north.set(0,0,1);north.normalize();
@@ -779,20 +792,21 @@ function frame(now){
   const flight=g.mode==='journey'&&!overlay&&!districtOpen?g.journey:null;
   physicalCockpit=false;
   if(flight&&cameraMode==='cockpit'){
-   const port=flight.harborApproach?harborFor(flight.body,relief):null;
+   const port=flight.harborApproach?planetaryBerth(flight.body):null;
    const normal=flight.p.clone().sub(flight.body.center).normalize();
    const north=normal.clone().multiplyScalar(-normal.y);north.y+=1;
    if(north.lengthSq()<1e-10)north.set(0,0,1);north.normalize();
    const east=north.clone().cross(normal).normalize();
    const heading=(Math.atan2(flight.forward.dot(east),flight.forward.dot(north))*180/Math.PI+360)%360;
-   physicalCockpit=renderCockpit(true,{hull:Math.max(0,g.hp)/ships[g.ship].hull*100,speed:flight.v.length(),drive:flight.cruise?'CRUISE':'NEWTONIAN',target:port?'HEARTH N-04':flight.target.name,range:port?flight.p.distanceTo(port.position):Math.max(0,flight.p.distanceTo(flight.target.center)-flight.target.r),alt:flight.alt,vertical:flight.v.dot(normal),approach:!!port,heading},now);
+   physicalCockpit=renderCockpit(true,{hull:Math.max(0,g.hp)/ships[g.ship].hull*100,speed:flight.v.length(),drive:flight.cruise?'CRUISE':'NEWTONIAN',target:port?(port.name+' '+port.id).toUpperCase():flight.target.name,range:port?flight.p.distanceTo(port.position):Math.max(0,flight.p.distanceTo(flight.target.center)-flight.target.r),alt:flight.alt,vertical:flight.v.dot(normal),approach:!!port,heading},now);
   }else renderCockpit(false,null,now);
   $('flight-instruments')?.classList.toggle('physical-cockpit',physicalCockpit);
   updateFlightInstruments();
   const nav=g.mode==='navigation'?orbitReadout(g.trajectory):null;
   const tracked=g.mode==='journey'&&g.journey.trackStation&&stationFor(ledger,sector);
-  const portStatus=g.mode==='journey'?harborStatus(harborFor(g.journey.body,relief),g.journey):null;
-  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus&&g.journey.harborApproach?'N-04 APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':('Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
+  const approachPort=g.mode==='journey'&&g.journey.harborApproach?planetaryBerth(g.journey.body):null;
+  const portStatus=harborStatus(approachPort,g.journey);
+  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':('Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
   label('help',overlay?'':g.mode==='surface'&&war?'W/S · Move  A/D · Aim  Space · Fire  F · Loot':g.mode==='surface'?'W/S · Walk  A/D · Turn  Space · Fire  F · Collect':g.mode==='journey'?'W/S · Drive　 A/D · Turn　 I/K · Pitch　 U/J · Lift　 F · Bearing　 V · Cam':g.mode==='survey'?'W/S · Thrust　 A/D · Turn　 U/J · Climb / descend　 F · Orbit　 V · Cam':g.mode==='navigation'?'W/S · Prograde / retrograde　 A/D · Radial burn　 F · Patrol':g.mode==='deck'?'WASD / arrows · Walk　 Drag · Look　 F · Helm':'WASD / arrows · Fly　 Space · Fire　 E · Spirit　 F · Claim　 V · Cam');
