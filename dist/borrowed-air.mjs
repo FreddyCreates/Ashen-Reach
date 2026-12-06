@@ -1,3 +1,4 @@
+import {unmanifestedUnits} from './market-manifest.mjs';
 // Act II: actual ore is consumed from the shared mining ledger.
 // Separate checkpoint preserves Act I saves and faction benefits.
 export const airChoices=['clinic','condenser'];
@@ -20,7 +21,7 @@ export function deliverAir(s,world,choice){
  if(s.campaign?.stage!=='complete'||s.air.stage!=='supply')return 'No active coolant order.';
  if(world!==2)return 'Relay Nine is at Veyra.';
  if(!airChoices.includes(choice))return 'Choose a valid recipient.';
- if(!Number.isSafeInteger(s.ore[2])||s.ore[2]<4)return 'Four units of ammonia required.';
+ if(unmanifestedUnits(s,2)<4)return 'Four units of ammonia required.';
  const reward=choice==='clinic'?80:100;
  if(!Number.isSafeInteger(s.credits)||s.credits<0||!Number.isSafeInteger(s.credits+reward))return 'Invalid trade balance.';
  s.ore[2]-=4;s.credits+=reward;s.air={stage:'complete',choice};

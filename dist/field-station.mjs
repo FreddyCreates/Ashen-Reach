@@ -1,3 +1,4 @@
+import {unmanifestedUnits} from './market-manifest.mjs';
 import {Vector3} from './three.module.js';
 import {upgrade} from './mining.mjs';
 const reach=65;
@@ -21,7 +22,7 @@ export function buildStation(ledger,flight,elevation){
  const b=flight.body;
  if(b.id%4===2)return 'A field station needs solid ground. This world is a cloud giant.';
  if(stationFor(ledger,b.id))return 'A field station already operates on this world.';
- if(ledger.ore[0]<4)return 'Construction requires 4 ferrite.';
+ if(unmanifestedUnits(ledger,0)<4)return 'Construction requires 4 ferrite.';
  const normal=flight.p.clone().sub(b.center).normalize();
  const ahead=flight.forward.clone().addScaledVector(normal,-flight.forward.dot(normal));
  if(ahead.lengthSq()<1e-8)ahead.copy(flight.right);

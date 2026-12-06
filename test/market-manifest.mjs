@@ -40,3 +40,26 @@ test('old saves are upgraded lazily and malformed terms cannot mutate the ledger
  assert.deepEqual(ledger.ore,before.ore);assert.equal(ledger.credits,before.credits);
  assert.deepEqual(marketInventory(ledger,1),[0,0,0,0]);
 });
+
+test('outbound Aurelia ferrite stays reserved through reload, construction and delivery',async()=>{
+ const {extract,quote,sell}=await import('../dist/mining.mjs');
+ const {buildStation}=await import('../dist/field-station.mjs');
+ const {fitRepeater}=await import('../dist/campaign.mjs');
+ const ledger=newLedger(); ledger.campaign={stage:'repeater'};
+ extract(ledger,0,'outcrop');
+ const loaded=createMarketManifest(ledger,0,1,quote(0,1));
+ assert.ok(loaded.ok);
+ const flight={body:{id:0},alt:3};
+ const saved=reload(ledger);
+ assert.match(buildStation(saved,flight),/requires/);
+ assert.match(fitRepeater(saved,1),/required/);
+ assert.equal(saved.ore[0],4);
+ assert.equal(settleMarketManifest(saved,loaded.manifest.id,0).ok,false);
+ extract(saved,0,'second outcrop');
+ sell(saved,0,0);
+ assert.equal(saved.ore[0],4);
+ const done=settleMarketManifest(saved,loaded.manifest.id,1);
+ assert.ok(done.ok);assert.equal(saved.ore[0],0);
+ assert.equal(saved.credits,4*quote(0,1)+4*quote(0,0));
+ assert.equal(marketInventory(saved,1)[0],4);
+});

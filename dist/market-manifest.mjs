@@ -26,6 +26,13 @@ export function activeMarketManifest(ledger){
  return validManifest(market.active)?market.active:null
 }
 
+export function unmanifestedUnits(ledger,resource){
+ const aboard=ledger.ore?.[resource], manifest=ledger.market?.active;
+ if(!whole(aboard))return 0;
+ const reserved=validManifest(manifest)&&manifest.resource===resource?manifest.units:0;
+ return Math.max(0,aboard-reserved)
+}
+
 export function marketInventory(ledger,world){
  if(!validWorld(world))return Array(RESOURCE_COUNT).fill(0);
  const market=marketState(ledger),station=market.stations[world];

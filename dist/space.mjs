@@ -14,7 +14,7 @@ import {boardNavigator,assignLanding,checkpoint,resumeLanding,relieveNavigator,a
 import {toJourney} from './planet-geography.mjs';
 import {newJourney,travel,drawJourney,relief} from './deep-flight.mjs';
 import {newLedger,extract,capacity,quote,resources,sell,upgrade} from './mining.mjs';
-import {activeMarketManifest,marketInventory,createMarketManifest,settleMarketManifest,cancelMarketManifest} from './market-manifest.mjs';
+import {unmanifestedUnits,activeMarketManifest,marketInventory,createMarketManifest,settleMarketManifest,cancelMarketManifest} from './market-manifest.mjs';
 import {commission, commissionedBuilding, commissionDelivery} from './hearth-commission.mjs';
 import {loadCrew,recordCrew,pilot} from './crew.mjs';
 import {createSurvey,advanceSurvey,surveyStatus} from './survey.mjs';
@@ -217,6 +217,24 @@ function hearthDocked(){
  return sector===1&&ledger.harbor?.body===1&&ledger.harbor?.hull===g.ship&&s?.body?.id===1&&
   Array.isArray(pose)&&pose.length===3&&pose.every((v,i)=>Number.isFinite(v)&&Math.abs(v-s.p.toArray()[i])<.1)
 }
+function cargoDesk(message=''){
+ const active=activeMarketManifest(ledger), options=[];
+ let briefing='Manifest cargo for Hearth Exchange on Nacre. Secure the ship at N-04 to collect payment.';
+ if(active){
+  briefing=active.id+' · '+active.units+' '+resources[active.resource]+' reserved for Hearth N-04 · '+active.value+' credits on delivery.';
+  options.push(['Cancel '+active.id,()=>cargoDesk(transact(()=>cancelMarketManifest(ledger,active.id).message))]);
+  if(sector!==1)options.push(['Plot Nacre',()=>inspect(1)]);
+  else options.push(['Hearth harbor',()=>hearth()]);
+ }else{
+  for(const [i,name] of resources.entries()){
+   if(!ledger.ore[i])continue;
+   const price=quote(i,1)+salePremium(ledger,i,1);
+   options.push(['Manifest '+ledger.ore[i]+' '+name+' · '+price+' cr/unit',()=>cargoDesk(transact(()=>createMarketManifest(ledger,i,1,price).message))]);
+  }
+  if(!options.length)briefing+=' Your hold is empty. Descend below 30 m and use Extract to load local minerals.';
+ }
+ panel('Outbound cargo', [message,briefing].filter(Boolean).join(' '), [...options,['Bridge',bridge]]);
+}
 function exchange(message=''){
  const active=activeMarketManifest(ledger),atHearth=hearthDocked(),buttons=[];
  if(sector===1&&atHearth){
@@ -229,10 +247,11 @@ function exchange(message=''){
    buttons.push(['Manifest '+ledger.ore[i]+' '+r+' · '+price+' cr/unit',()=>exchange(transact(()=>createMarketManifest(ledger,i,sector,price).message))])
   }
  }else if(sector!==1)for(const [i,r] of resources.entries()){
-  if(!ledger.ore[i]||active?.resource===i)continue;
+  const units=unmanifestedUnits(ledger,i);
+  if(!units)continue;
   const premium=salePremium(ledger,i,sector);
-  buttons.push(['Sell '+ledger.ore[i]+' '+r+' · '+(quote(i,sector)+premium)+' cr/unit',()=>exchange(transact(()=>{
-   const extra=ledger.ore[i]*premium,base=sell(ledger,i,sector);ledger.credits+=extra;
+  buttons.push(['Sell '+units+' '+r+' · '+(quote(i,sector)+premium)+' cr/unit',()=>exchange(transact(()=>{
+   const extra=unmanifestedUnits(ledger,i)*premium,base=sell(ledger,i,sector);ledger.credits+=extra;
    return base+(extra?' Guild premium: '+extra+' credits.':'')
   }))])
  }
@@ -419,7 +438,7 @@ function bridge(){
 
  if(g.mode==='hangar'){hangar();return}
  panel(ships[g.ship].name+' bridge',g.world.name+' · '+save.claims.length+' claimed worlds on this device.',[
- ['Resume',unpause],['The Choir Line',campaignLog],['Free flight',launch],['Combat patrol',patrol],['Crew station',crewStation],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
+ ['Resume',unpause],['The Choir Line',campaignLog],['Free flight',launch],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
 }
 function summon(){
  if(recharge>0){tell('Spirit returns in '+Math.ceil(recharge)+'s');return}
