@@ -1,3 +1,5 @@
+import {dispatchState,loadDispatch} from './first-dispatch.mjs';
+import {commitLedger,LEDGER_KEY} from './ledger-save.mjs';
 import {crossWormhole,wormholeAvailable} from './wormhole-navigation.mjs';
 import {WarClient} from './war-client.mjs';
 import {FACTIONS,rallyFor} from './warfront-geography.mjs';
@@ -49,7 +51,7 @@ function button(label,fn,parent){
   parent.append(b);return b;
 }
 function stop(){keys.clear();axis=[0,0];finger=null;const s=$('stick');if(s&&s.firstElementChild)s.firstElementChild.style.transform=''}
-function panel(title,body,options){document.querySelector('.chart-search')?.remove();stop();$('panel').classList.remove('fleet-selector','campaign-brief');$('panel').querySelector('small').textContent='SPIRIT FLEET';$('feedback').textContent='';overlay=true;$('panel').hidden=false;$('controls').hidden=true;$('heading').textContent=title;$('body').textContent=body;$('choices').replaceChildren();for(const [label,fn] of options)button(label,fn,$('choices'))}
+function panel(title,body,options){document.querySelector('.chart-search')?.remove();stop();$('panel').classList.remove('fleet-selector','campaign-brief','dispatch-board');$('panel').querySelector('small').textContent='SPIRIT FLEET';$('feedback').textContent='';overlay=true;$('panel').hidden=false;$('controls').hidden=true;$('heading').textContent=title;$('body').textContent=body;$('choices').replaceChildren();for(const [label,fn] of options)button(label,fn,$('choices'))}
 const hullNotes=[
  'Swept wings and twin drives keep this interceptor light on its feet.',
  'Broad engine nacelles and layered armor give the frigate its heavy profile.',
@@ -67,6 +69,11 @@ function hangar(){
   item.setAttribute('aria-pressed',String(i===g.ship));item.style.setProperty('--livery',hull.color)
  }
  $('choices').append(pick);
+ const dispatch=dispatchState(ledger);
+ const intro=document.createElement('p');intro.className='first-dispatch-intro';
+ intro.textContent=dispatch==='complete'?'Dispatch delivered. Your ship, your route.':'Hearth is waiting on ice. Run your first freight job for 76 credits, or board and fly your own route.';
+ $('choices').append(intro);
+ if(dispatch!=='complete')button(dispatch==='new'?'First Dispatch · 76 cr':'Resume First Dispatch',()=>openDispatchFromHangar(ship),$('choices')).classList.add('primary-dispatch');
  const row=document.createElement('div');row.className='launch-row';const stats=document.createElement('span');
  stats.textContent=ship.hull+' hull  /  '+ship.speed+' flight speed';row.append(stats);
  button('Board '+ship.name,()=>{
@@ -75,6 +82,54 @@ function hangar(){
    if (ledger.campaign.stage === 'signal') campaignLog();
    else if (commission(ledger) && !commissionedBuilding(ledger)) projectBrief();
  },row);$('choices').append(row)
+}
+function openDispatchFromHangar(ship){
+ save.ship=g.ship;persist();g.hp=ship.hull;deck();firstDispatch();
+}
+function dispatchFlight(){
+ if(sector!==1){sector=save.sector=1;g.world=world(1,tick);persist();}
+ launch();
+}
+function firstDispatch(message=''){
+ const stage=dispatchState(ledger);
+ const options=[];
+ let body='Nacre needs four crates of brine ice. Take the waybill, bring the shipment through the Hearth approach, and land at N-04 to collect 76 trade credits.';
+ if(stage==='new'||stage==='interrupted'){
+  const label=stage==='new'?'Load waybill':'Reload waybill';
+  options.push([label,()=>firstDispatch(transact(draft=>loadDispatch(draft).message))]);
+  if(stage==='interrupted')body='Your waybill was cancelled. Recover any missing brine ice on Nacre, then reload; replacement cargo is not issued.';
+ }
+ if(stage==='loaded'){
+  body='Cargo loaded. Fly to Nacre, land at Hearth N-04, and deliver the waybill at the exchange. Manual controls always override approach assist.';
+  if(sector!==1||g.mode!=='journey')options.push(['Plot Nacre and launch',()=>{dispatchFlight();firstDispatch()}]);
+  else if(hearthDocked())options.push(['Open exchange · deliver cargo',()=>exchange()]);
+  else{
+   const ship=g.journey,port=harborFor(ship.body,relief);
+   if(harborStatus(port,ship)?.ready)options.push(['Secure berth at Hearth N-04',()=>hearth()]);
+   else if(ship.harborApproach)options.push(['Resume approach',unpause]);
+   else if(wormholeAvailable(ship,port,relief))options.push(['Cross Hearth wormhole',()=>gateApproach(ship,port,false)]);
+   else if(port)options.push(['Start landing approach',()=>{takeHelm();aiHarness.setAutopilot(null);requestApproach(ship,port);unpause();tell('Approach active. Watch the Hearth range on your flight instruments.')}]);
+  }
+ }
+ if(stage==='complete'){
+  const order=ledger.market.receipts[ledger.firstDispatch.id];
+  body='Delivery confirmed · '+order.units+' brine ice · '+order.value+' trade credits. Next: upgrade your cargo hold or take the Choir Line distress call.';
+  options.push(['Follow the distress call',campaignLog],['Browse upgrades at Hearth',()=>hearth()]);
+ }
+ const goBack=stage==='new'?'Choose a ship':'Bridge';
+ options.push([goBack,stage==='new'?hangar:bridge]);
+ panel('First Dispatch',message?message+' '+body:body,options);
+ $('panel').classList.add('campaign-brief','dispatch-board');
+ $('panel').querySelector('small').textContent='HEARTH FREIGHT / FIRST FLIGHT';
+ const list=document.createElement('ol');list.className='convoy-route';list.setAttribute('aria-label','Dispatch stages');
+ const current=stage==='complete'?3:stage==='loaded'?(hearthDocked()?2:1):0;
+ for(const [index,name] of ['Load cargo','Reach Hearth','Deliver','Paid'].entries()){
+  const row=document.createElement('li');row.textContent=name;
+  if(index<current)row.className='completed';
+  if(index===current)row.setAttribute('aria-current','step');
+  list.append(row);
+ }
+ $('choices').prepend(list);
 }
 function unpause(){document.querySelector('.chart-search')?.remove();stop();overlay=false;$('panel').hidden=true;$('controls').hidden=false;actions()}
 function deck(){g.yaw=0;g.pitch=-.02;g.mode='deck';boardNavigator(g.crew,g.ship);receipt('Boarded vessel');g.x=0;g.z=4;g.shots=[];g.enemies=[];g.spirit=0;unpause();tell('Walk forward to the illuminated helm.')}
@@ -131,18 +186,27 @@ function saveCrewPose(){
 window.addEventListener('pagehide',saveCrewPose);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveCrewPose()});
 let ledger=newLedger();
-try{const l=JSON.parse(localStorage.getItem('ashen.mining.v1'));if(l&&Array.isArray(l.ore)&&l.ore.length===4&&l.mined)ledger=l}catch{}
+try{const l=JSON.parse(localStorage.getItem(LEDGER_KEY));if(l&&Array.isArray(l.ore)&&l.ore.length===4&&l.mined)ledger=l}catch{}
 ledger.campaign=restoreCampaign(ledger.campaign);
 ledger.air=restoreAir(ledger.air);
 ledger.armory=restoreArmory(ledger.armory);
-function transact(op){const message=op();try{localStorage.setItem('ashen.mining.v1',JSON.stringify(ledger))}catch{return message+' Storage unavailable.'}return message}
+function ledgerAction(operate,onCommitted){
+ const result=commitLedger(ledger,operate,serialized=>localStorage.setItem(LEDGER_KEY,serialized));
+ if(result.status==='committed'){ledger=result.ledger;onCommitted?.()}
+ return result;
+}
+function transact(operate,onCommitted){return ledgerAction(operate,onCommitted).message}
+function releaseBerth(){
+ return ledgerAction(draft=>{delete draft.harbor;return 'Berth released.'});
+}
 function harvest(){
  if(!g.survey?.lastSample)return tell('Fly through a survey beacon below 160 m to locate a deposit.');
  const p=g.survey.lastSample;
  if(Math.hypot(g.survey.x-p.x,g.survey.z-p.z)>145||g.survey.clearance>160)return tell('Return within 145 m of the scanned deposit below 160 m.');
- audio.impact(false);
- tell(transact(()=>extract(ledger,sector,p.id)));
- comms.say('Astra [Geology]', `Mineral sample extraction complete. Ferrite hold updated.`, 'normal', 'mine');
+ tell(transact(draft=>extract(draft,sector,p.id),()=>{
+  audio.impact(false);
+  comms.say('Astra [Geology]','Mineral sample extraction complete. Cargo hold updated.','normal','mine');
+ }));
 }
 function fieldStation(message=''){
  const flight=g.mode==='journey'?g.journey:null;
@@ -158,19 +222,19 @@ function fieldStation(message=''){
   if(Number.isFinite(metres))status+=' Range '+(metres<1000?Math.round(metres)+' m':Math.round(metres/1000)+' km')+'.';
   if(serviceAvailable(ledger,flight)){
    choices.push(['Repair hull',()=>fieldStation(serviceHull(ledger,flight,g,ships[g.ship].hull))]);
-   if(ledger.rack<4)choices.push(['Fit cargo rack · '+45*(ledger.rack+1)+' cr',()=>fieldStation(transact(()=>serviceRack(ledger,flight)))]);
+   if(ledger.rack<4)choices.push(['Fit cargo rack · '+45*(ledger.rack+1)+' cr',()=>fieldStation(transact(draft=>serviceRack(draft,flight)))]);
   }else status+=' Land within 65 m to use station services.';
- }else if(flight)choices.push(['Build station · 4 ferrite',()=>fieldStation(transact(()=>buildStation(ledger,flight,relief)))]);
+ }else if(flight)choices.push(['Build station · 4 ferrite',()=>fieldStation(transact(draft=>buildStation(draft,flight,relief)))]);
  choices.push(['Free flight',launch],['Bridge',bridge]);
  panel('Field station',message+' '+status+' Ferrite aboard: '+ledger.ore[0]+'.',choices)
 }
 function borrowedAir(message=''){
  const chapter=airEpisode(ledger);if(!chapter)return campaignLog();
  const options=[];
- if(ledger.air.stage==='available')options.push(['Accept emergency supply run',()=>{transact(()=>acceptAir(ledger));receipt('Accepted Borrowed Air');borrowedAir()}]);
+ if(ledger.air.stage==='available')options.push(['Accept emergency supply run',()=>borrowedAir(transact(draft=>acceptAir(draft)?'Emergency supply run accepted.':'No emergency order is available.',()=>receipt('Accepted Borrowed Air')))]);
  if(ledger.air.stage==='supply'){
   options.push(sector===2?['Survey Veyra',survey]:['Plot Veyra',()=>inspect(2)]);
-  if(sector===2)for(const [choice,label] of [['clinic','Supply clinic · 80 cr'],['condenser','Supply condenser · 100 cr']])options.push([label,()=>{const result=transact(()=>deliverAir(ledger,sector,choice));if(ledger.air.stage==='complete')receipt('Delivered coolant to '+choice);borrowedAir(result)}]);
+  if(sector===2)for(const [choice,label] of [['clinic','Supply clinic · 80 cr'],['condenser','Supply condenser · 100 cr']])options.push([label,()=>borrowedAir(transact(draft=>deliverAir(draft,sector,choice),()=>receipt('Delivered coolant to '+choice)))]);
  }
  panel(chapter.title,[message,chapter.body].filter(Boolean).join(' '),[...options,['The Choir Line',campaignLog],['Bridge',bridge]]);
  $('panel').classList.add('campaign-brief');$('panel').querySelector('small').textContent='BORROWED AIR / ACT II';
@@ -182,23 +246,33 @@ function projectBrief(){
  const options=[['Plot '+job.place,()=>inspect(job.source)],['Approach Hearth',()=>hearth()],['Bridge',bridge]];
  panel(job.name,commissionedBuilding(ledger)?'Commission complete at Hearth Exchange.':objective,options);
 }
-function campaignLog(){
+function saveConvoy(){
+ return transact(draft=>clearBlockade(draft,sector,g.blockadeLink)?
+  'Convoy recovered. Open The Choir Line on your bridge.':'No convoy recovery to record.',
+  ()=>receipt('Recovered the Nine Lanterns'));
+}
+function campaignLog(message=''){
+ if(typeof message!=="string")message="";
+
  const chapter=episode(ledger),options=[];
  if(chapter.stage==='signal')options.push(['Trace the convoy signal',()=>{
-  transact(()=>acceptSignal(ledger));receipt('Accepted the Nine Lanterns call');campaignLog()
+  campaignLog(transact(draft=>acceptSignal(draft)?'Signal traced.':'Signal already traced.',()=>receipt('Accepted the Nine Lanterns call')))
  }]);
  if(chapter.stage==='repeater'){
   options.push(['Plot Aurelia',()=>inspect(0)],['Plot Nacre',()=>inspect(1)]);
   if(sector===1)options.push(['Enter Nacre freeport',freeport]);
  }
- if(chapter.stage==='blockade')options.push(sector===3?['Enter Orison blockade',patrol]:['Plot Orison',()=>inspect(3)]);
+ if(chapter.stage==='blockade'){
+  if(sector===3&&g.mode==='flight'&&g.hp>0&&g.blockadeLink&&!g.enemies.length)options.push(['Save recovered convoy',()=>campaignLog(saveConvoy())]);
+  options.push(sector===3?['Enter Orison blockade',patrol]:['Plot Orison',()=>inspect(3)]);
+ }
  if(chapter.stage==='broadcast')for(const ally of factions){
   const label=ally==='Lantern Guild'?'Guild · Nacre ferrite +3 cr/unit':'Wakekeepers · spirit cooldown −4 s';
-  options.push([label,()=>{transact(()=>broadcast(ledger,ally));receipt('Entrusted the beacon to '+ally);campaignLog()}])
+  options.push([label,()=>campaignLog(transact(draft=>broadcast(draft,ally)?'Beacon entrusted.':'No broadcast is available.',()=>receipt('Entrusted the beacon to '+ally)))])
  }
  if(chapter.stage==='complete')options.push(['Continue · Borrowed Air',()=>borrowedAir()]);
  if(commission(ledger))options.unshift([commission(ledger).name,projectBrief]);
- panel(chapter.title,chapter.body,[...options,['Bridge',bridge]]);
+ panel(chapter.title,[message,chapter.body].filter(Boolean).join(' '),[...options,['Bridge',bridge]]);
  const briefing=$('panel');briefing.classList.add('campaign-brief');
  briefing.querySelector('small').textContent='THE CHOIR LINE  /  SHIP LOG';
  const route=document.createElement('ol');route.className='convoy-route';route.setAttribute('aria-label','Convoy route');
@@ -221,23 +295,23 @@ function exchange(message=''){
  const active=activeMarketManifest(ledger),atHearth=hearthDocked(),buttons=[];
  if(sector===1&&atHearth){
   if(active){
-   buttons.push(['Deliver '+active.id+' · '+active.units+' '+resources[active.resource],()=>exchange(transact(()=>settleMarketManifest(ledger,active.id,sector).message))]);
-   buttons.push(['Cancel '+active.id,()=>exchange(transact(()=>cancelMarketManifest(ledger,active.id).message))])
+   buttons.push(['Deliver '+active.id+' · '+active.units+' '+resources[active.resource],()=>exchange(transact(draft=>settleMarketManifest(draft,active.id,sector).message))]);
+   buttons.push(['Cancel '+active.id,()=>exchange(transact(draft=>cancelMarketManifest(draft,active.id).message))])
   }else for(const [i,r] of resources.entries()){
    if(!ledger.ore[i])continue;
    const price=quote(i,sector)+salePremium(ledger,i,sector);
-   buttons.push(['Manifest '+ledger.ore[i]+' '+r+' · '+price+' cr/unit',()=>exchange(transact(()=>createMarketManifest(ledger,i,sector,price).message))])
+   buttons.push(['Manifest '+ledger.ore[i]+' '+r+' · '+price+' cr/unit',()=>exchange(transact(draft=>createMarketManifest(draft,i,sector,price).message))])
   }
  }else if(sector!==1)for(const [i,r] of resources.entries()){
   if(!ledger.ore[i]||active?.resource===i)continue;
   const premium=salePremium(ledger,i,sector);
-  buttons.push(['Sell '+ledger.ore[i]+' '+r+' · '+(quote(i,sector)+premium)+' cr/unit',()=>exchange(transact(()=>{
-   const extra=ledger.ore[i]*premium,base=sell(ledger,i,sector);ledger.credits+=extra;
+  buttons.push(['Sell '+ledger.ore[i]+' '+r+' · '+(quote(i,sector)+premium)+' cr/unit',()=>exchange(transact(draft=>{
+   const extra=draft.ore[i]*premium,base=sell(draft,i,sector);draft.credits+=extra;
    return base+(extra?' Guild premium: '+extra+' credits.':'')
   }))])
  }
- if(ledger.campaign.stage==='repeater'&&sector===1)buttons.unshift(['Fit convoy repeater · 4 ferrite',()=>exchange(transact(()=>fitRepeater(ledger,sector)))]);
- if(ledger.rack<4)buttons.push(['Fit cargo rack · '+45*(ledger.rack+1)+' cr',()=>exchange(transact(()=>upgrade(ledger)))]);
+ if(ledger.campaign.stage==='repeater'&&sector===1)buttons.unshift(['Fit convoy repeater · 4 ferrite',()=>exchange(transact(draft=>fitRepeater(draft,sector)))]);
+ if(ledger.rack<4)buttons.push(['Fit cargo rack · '+45*(ledger.rack+1)+' cr',()=>exchange(transact(draft=>upgrade(draft)))]);
  const stock=marketInventory(ledger,1),manifest=active?' · Loaded '+active.id:'',access=sector===1&&!atHearth?' Land at Hearth N-04 to manifest and deliver cargo.':'';
  panel(g.world.name+' exchange',message+access+' Trade credits '+ledger.credits+' · Hold '+ledger.ore.join(' / ')+' · Capacity '+capacity(ledger)+manifest+' · Hearth receiving '+stock.join(' / '),[...buttons,[atHearth?'Return to berth':'Return to district',atHearth?hearth:freeport],['Bridge',bridge]])
 }
@@ -342,13 +416,25 @@ function hearth(message=''){
   if(wormholeAvailable(s,p,relief))options.push(['Use Hearth Exchange wormhole',()=>gateApproach(s,p,false)]);
   options.push(['Request N-04 approach',()=>{takeHelm();aiHarness.setAutopilot(null);requestApproach(s,p);unpause();tell('N-04 clearance granted. Manual input cancels approach.')}]);
   if(status?.ready){
-   options.push(['Secure landing gear',()=>{let docked=false;transact(()=>{docked=dockHarbor(s,p,ledger,g.ship);return 'Berth secured'});if(docked){receipt('Docked at Hearth Exchange N-04');hearth('Landing gear secured.')}}]);
+   if(!hearthDocked())options.push(['Secure landing gear',()=>{
+    const pose={...s,v:s.v.clone()};
+    hearth(transact(draft=>dockHarbor(pose,p,draft,g.ship)?'Landing gear secured.':'Return to the landing envelope.',()=>{
+     s.v.copy(pose.v);s.harborApproach=pose.harborApproach;receipt('Docked at Hearth Exchange N-04');
+    }));
+   }]);
    if(hearthDocked()){
     const job=commission(ledger),building=commissionedBuilding(ledger);
-    if(job&&!building)options.push(['Build '+job.name+' · '+job.units+' '+job.cargo,()=>hearth(transact(()=>commissionDelivery(ledger,hearthDocked())))]);
+    if(job&&!building)options.push(['Build '+job.name+' · '+job.units+' '+job.cargo,()=>hearth(transact(draft=>commissionDelivery(draft,hearthDocked())))]);
     if(building==='depot')options.push(['Depot service · restore hull',()=>{g.hp=ships[g.ship].hull;hearth('Depot crew restored your hull.')}]);
     if(building==='mast')options.push(['Listen at mast · recall spirit',()=>{recharge=0;hearth('Your spirit answered. Summon ready.')}]);
-    options.push(['Visit weapons & equipment store',()=>armory()],['Enter mineral exchange',()=>exchange()],['Repair hull · 15 cr',()=>hearth(transact(()=>{if(g.hp>=ships[g.ship].hull)return 'Hull fully repaired.';if(ledger.credits<15)return 'Insufficient credits.';ledger.credits-=15;g.hp=ships[g.ship].hull;return 'Hull restored.'}))],['Depart N-04',()=>{transact(()=>{delete ledger.harbor;return 'Berth released'});s.harborApproach=false;s.aim=false;unpause();tell('Hold Climb to clear the pad.')}]);
+    options.push(['Visit weapons & equipment store',()=>armory()],['Enter mineral exchange',()=>exchange()],['Repair hull · 15 cr',()=>hearth(transact(draft=>{
+     if(g.hp>=ships[g.ship].hull)return 'Hull fully repaired.';
+     if(draft.credits<15)return 'Insufficient credits.';
+     draft.credits-=15;return 'Hull restored.';
+    },()=>{g.hp=ships[g.ship].hull}))],['Depart N-04',()=>{
+     const result=releaseBerth();if(result.status==='rejected')return hearth(result.message);
+     s.harborApproach=false;s.aim=false;unpause();tell('Hold Climb to clear the pad.');
+    }]);
    }
   }
  }
@@ -359,7 +445,7 @@ function armory(message=''){
  const rows=catalog.map(item=>{
  const owned=ledger.armory.owned.includes(item.id);
  const selected=item.slot==='ship'?ledger.armory.ship[g.ship]===item.id:ledger.armory[item.slot]===item.id;
- return [item.name+' · '+(selected?'EQUIPPED':owned?'Equip':item.price+' cr')+(item.damage?' · Power '+item.damage:''),()=>armory(transact(()=>owned?equip(ledger,item.id,g.ship):purchase(ledger,item.id)))];
+ return [item.name+' · '+(selected?'EQUIPPED':owned?'Equip':item.price+' cr')+(item.damage?' · Power '+item.damage:''),()=>armory(transact(draft=>owned?equip(draft,item.id,g.ship):purchase(draft,item.id)))];
  });
  panel('Hearth Armory',message+' · Trade credits '+ledger.credits+' · Ship: '+shipWeapon(ledger,g.ship).name+' · Ground: '+groundWeapon(ledger).name,[...rows,['Return to berth',hearth]]);
 }
@@ -371,14 +457,16 @@ function disembark(){
 function boardSurface(){
  const s=g.expedition;if(!s)return;
  if(s.hp>0&&Math.hypot(s.x,s.z)>8){tell('Return within 8 metres of your ship.');return}
- const msg=s.hp<=0?'Emergency recovery. Expedition reward forfeited.':transact(()=>settleExpedition(s,ledger));
- g.expedition=null;g.mode='journey';unpause();tell(msg);
+ const result=s.hp<=0?{message:'Emergency recovery. Expedition reward forfeited.'}:ledgerAction(draft=>settleExpedition({...s},draft));
+ if(result.status==='rejected'){tell(result.message);return}
+ g.expedition=null;g.mode='journey';unpause();tell(result.message);
 }
 let war=null,warJoining=false;
 function gateApproach(j,p,toWarfront){
- if(!crossWormhole(j,p,relief)){tell('Wormhole unavailable outside its orbital corridor.');return}
+ if(!wormholeAvailable(j,p,relief)){tell('Wormhole unavailable outside its orbital corridor.');return}
+ if(ledger.harbor){const result=releaseBerth();if(result.status==='rejected')return tell(result.message)}
+ crossWormhole(j,p,relief);
  takeHelm();aiHarness.setAutopilot(null);
- if(ledger.harbor)transact(()=>{delete ledger.harbor;return 'Berth released'});
  j.warRally=toWarfront;requestApproach(j,p);audio.warpJump();unpause();
  const veil=document.createElement('div');veil.className='gate-veil';veil.setAttribute('aria-hidden','true');
  document.body.append(veil);veil.addEventListener('animationend',()=>veil.remove(),{once:true});setTimeout(()=>veil.remove(),1000);
@@ -419,7 +507,7 @@ function bridge(){
 
  if(g.mode==='hangar'){hangar();return}
  panel(ships[g.ship].name+' bridge',g.world.name+' · '+save.claims.length+' claimed worlds on this device.',[
- ['Resume',unpause],['The Choir Line',campaignLog],['Free flight',launch],['Combat patrol',patrol],['Crew station',crewStation],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
+ ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],['Combat patrol',patrol],['Crew station',crewStation],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
 }
 function summon(){
  if(recharge>0){tell('Spirit returns in '+Math.ceil(recharge)+'s');return}
@@ -451,6 +539,7 @@ function actions(){
  if(g.mode==='surface'&&war){const b=button('Fire',()=>war?.enqueue('fire'),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Loot',warLoot,a);button('Capture',()=>war.enqueue('capture'),a);button('Respawn',()=>war.enqueue('respawn'),a);button('Exit warfront',exitWar,a);return}
  if(g.mode==='surface'){button('Collect sample',interact,a);const b=button('Fire',()=>fireGround(g.expedition,ledger),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Board vessel',boardSurface,a);return}
  if(g.mode==='journey'){
+  if(dispatchState(ledger)==='loaded')button('Dispatch',()=>firstDispatch(),a);
   for(const [label,key] of [['Climb','u'],['Descend','j'],['Pitch up','i'],['Pitch down','k']]){
    const b=button(label,()=>{},a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(key)};b.onlostpointercapture=()=>keys.delete(key)
   }
@@ -458,7 +547,7 @@ function actions(){
    const s=g.journey;if(s.alt>30)return tell('Descend below 30 metres to collect local resources.');
    const local=s.p.clone().sub(s.body.center);
    const site='field/'+local.toArray().map(v=>Math.floor(v/250)).join('/');
-   tell(transact(()=>extract(ledger,sector,site)))
+   tell(transact(draft=>extract(draft,sector,site)))
   },a);
   button('Disembark',disembark,a);if(g.journey.body.id===0)button('Warfront',()=>warfront(),a);button('Bearing',selectDestination,a);button('Harbor',()=>hearth(),a);
   if(g.journey.alt<3500){
@@ -530,7 +619,10 @@ function update(dt){
  if(g.mode==='journey'){
   const s=g.journey;if(x||keys.has('i')||keys.has('k'))s.aim=false;
   const manual={turn:x/mag,drive:-z/mag,pitch:Number(keys.has('i'))-Number(keys.has('k')),lift:Number(keys.has('u'))-Number(keys.has('j'))};
-  if(Object.values(manual).some(Boolean)){s.harborApproach=false;s.warRally=false;if(ledger.harbor){transact(()=>{delete ledger.harbor;return 'Berth released'})}}
+  if(Object.values(manual).some(Boolean)){
+   if(ledger.harbor){const result=releaseBerth();if(result.status==='rejected'){stop();tell(result.message);return}}
+   s.harborApproach=false;s.warRally=false;
+  }
   if(g.crew.duty==='helm'&&Object.values(manual).some(Boolean)){takeHelm();s.aim=false}
   if(s.harborApproach){
    if(advanceApproach(s,s.warRally?rallyFor(s.body):harborFor(s.body,relief),dt,relief)){tell(s.warRally?'Relay Crown landing envelope reached. Open Warfront.':'N-04 landing envelope reached. Open Harbor to secure landing gear.');s.warRally=false;actions()}
@@ -540,7 +632,7 @@ function update(dt){
    if(event){recordCrew(g.crew,crewStorage,event,s.body.name,ships[g.ship].name);tell(event)}
    else if(crewCheckpointAge>=3||s.body.id!==sector){saveCrewPose();crewCheckpointAge=0}
   }else travel(s,dt,manual);
-  if(sector!==s.body.id){if(ledger.harbor)transact(()=>{delete ledger.harbor;return 'Berth released'});sector=save.sector=s.body.id;g.world=world(sector,tick);persist()}return
+  if(sector!==s.body.id){if(ledger.harbor)releaseBerth();sector=save.sector=s.body.id;g.world=world(sector,tick);persist()}return
  }
 
  const yaw=g.mode==='deck'?g.yaw:0,mx=Math.cos(yaw)*x+Math.sin(yaw)*z,mz=-Math.sin(yaw)*x+Math.cos(yaw)*z;
@@ -599,7 +691,7 @@ function update(dt){
  const n=g.enemies.length;g.enemies=g.enemies.filter(e=>e.hp>0);
  if(n&&!g.enemies.length){
   if(g.hp>0&&blockadeActive(ledger,sector)){
-   if(g.blockadeLink){transact(()=>clearBlockade(ledger,sector,true));receipt('Recovered the Nine Lanterns');tell('Convoy recovered. Open The Choir Line on your bridge.')}
+   if(g.blockadeLink)tell(saveConvoy())
    else tell('Signal lost. Re-enter the Orison blockade and summon your spirit before the last ship falls.')
   }else tell('Orbit secured. Claim this world.')
  }
