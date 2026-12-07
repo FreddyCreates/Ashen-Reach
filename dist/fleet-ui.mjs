@@ -1,6 +1,11 @@
 const $ = (id) => document.getElementById(id),
   canvas = document.querySelector('canvas'),
   ctx = canvas.getContext('2d');
+const pressedSincePoll = new Set();
+function press(key) {
+  keys.add(key);
+  pressedSincePoll.add(key);
+}
 const keys = new Set(),
   colors = ['#70e6e1', '#ff996d'],
   factions = ['Lantern', 'Ember'];
@@ -89,6 +94,7 @@ function reset() {
   seat = null;
   game = null;
   keys.clear();
+  pressedSincePoll.clear();
   sessionStorage.removeItem('fleet-seat');
   $('match').hidden = true;
   $('lobby').hidden = false;
@@ -99,18 +105,20 @@ async function poll() {
   if (busy || !seat) return;
   busy = true;
   try {
+    const active = new Set([...keys, ...pressedSincePoll]);
+    pressedSincePoll.clear();
     const x =
-      Number(keys.has('d') || keys.has('arrowright')) -
-      Number(keys.has('a') || keys.has('arrowleft'));
+      Number(active.has('d') || active.has('arrowright')) -
+      Number(active.has('a') || active.has('arrowleft'));
     const y =
-      Number(keys.has('s') || keys.has('arrowdown')) -
-      Number(keys.has('w') || keys.has('arrowup'));
+      Number(active.has('s') || active.has('arrowdown')) -
+      Number(active.has('w') || active.has('arrowup'));
     const currentSeat = seat;
     const r = await api('input', {
       x,
       y,
-      fire: +keys.has(' '),
-      burst: +keys.has('e')
+      fire: +active.has(' '),
+      burst: +active.has('e')
     });
     if (seat !== currentSeat) return;
     game = r.game;
@@ -221,7 +229,7 @@ for (const b of document.querySelectorAll('[data-key]')) {
   b.onpointerdown = (e) => {
     e.preventDefault();
     b.setPointerCapture(e.pointerId);
-    keys.add(b.dataset.key);
+    press(b.dataset.key);
   };
   b.onlostpointercapture = () => keys.delete(b.dataset.key);
 }
@@ -242,11 +250,14 @@ onkeydown = (e) => {
     ].includes(e.key.toLowerCase())
   ) {
     e.preventDefault();
-    keys.add(e.key.toLowerCase());
+    press(e.key.toLowerCase());
   }
 };
 onkeyup = (e) => keys.delete(e.key.toLowerCase());
-onblur = () => keys.clear();
+onblur = () => {
+  keys.clear();
+  pressedSincePoll.clear();
+};
 const invite = new URLSearchParams(location.search).get('room');
 try {
   seat = JSON.parse(sessionStorage.getItem('fleet-seat'));
