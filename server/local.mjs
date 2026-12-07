@@ -1,3 +1,4 @@
+import {fleetService} from './fleet-rooms.mjs';
 import {createServer} from 'node:http';
 import {createWarService} from './war-service.mjs';
 import {createTrafficService} from './traffic-service.mjs';
@@ -18,7 +19,9 @@ const traffic=persistent?await createTrafficService({dir:stateDir}).catch(error=
   console.error('Civilian traffic disabled:',error.message);
   return null;
 }):null;
+const fleet=fleetService();
 const server = createServer(async (request, response) => {
+  if(fleet(request,response))return;
   if(war&&await war(request,response))return;
   if(traffic&&await traffic.handle(request,response))return;
   if(persistent&&!traffic&&new URL(request.url,'http://localhost').pathname==='/api/traffic'){

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Relay War · Ashen Reach</title
+  ><link rel="stylesheet" href="fleet.css" />
+  <main>
+    <header>
+      <a href="./">ASHEN REACH</a><strong>Relay War</strong
+      ><span id="connection">Fleet command</span>
+    </header>
+    <section id="lobby">
+      <h1>Hold the relay.</h1>
+      <p>
+        Two fleets. Three ships each. Hold the orbital beacon uncontested for a
+        total of 30 seconds. When the two-minute clock expires, the leading
+        fleet wins.
+      </p>
+      <label>Callsign <input id="name" maxlength="20" value="Captain" /></label
+      ><label
+        >Ship
+        <select id="hull">
+          <option>Peregrine · interceptor</option>
+          <option>Bastion · heavy frigate</option>
+          <option>Vesper · spirit cutter</option>
+        </select></label
+      >
+      <div>
+        <button id="create">Host battle</button
+        ><button id="refresh">Find rooms</button>
+      </div>
+      <div id="rooms"></div>
+    </section>
+    <section id="match" hidden>
+      <div class="bar"><b id="score"></b><span id="clock"></span></div>
+      <canvas
+        width="960"
+        height="540"
+        aria-label="Orbital relay battlefield"
+      ></canvas>
+      <p id="status" aria-live="polite"></p>
+      <div id="controls">
+        <button aria-label="Fly left" data-key="a">◀</button
+        ><button aria-label="Fly up" data-key="w">▲</button
+        ><button aria-label="Fly down" data-key="s">▼</button
+        ><button aria-label="Fly right" data-key="d">▶</button
+        ><button data-key=" ">Fire</button><button data-key="e">Spirit</button>
+      </div>
+      <div id="roster"></div>
+      <button id="start">Launch battle</button
+      ><button id="invite">Copy invite</button
+      ><button id="leave">Leave room</button>
+      <p>
+        WASD or arrows to fly. Hold Space to fire at the nearest rival in range.
+        E restores up to 40 hull every 16 seconds.
+      </p>
+    </section>
+    <output id="notice"></output>
+  </main>
+  <script type="module" src="./fleet-ui.mjs"></script>
+</html>
