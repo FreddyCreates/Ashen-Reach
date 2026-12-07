@@ -749,26 +749,37 @@ if(neuralBars && neuralBars.children.length === 0){
   }
 }
 
-onkeydown=e=>{
-  if(districtOpen||e.target?.matches?.('input,textarea,[contenteditable=true]'))return;
-  const k=e.key.toLowerCase();
+const flightKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','i','k','u','j',' ']);
+const actionKeys=new Set(['e','f','v','escape']);
+window.addEventListener('keydown',e=>{
+  const target=e.target;
+  if(e.defaultPrevented||overlay||districtOpen||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||
+     target?.isContentEditable||target?.closest?.('input,textarea,select,[role="textbox"]'))return;
+  const k=e.key.toLowerCase(),nativeKey=k===' '||k.startsWith('arrow');
+  if(!flightKeys.has(k)&&!actionKeys.has(k))return;
+  if(nativeKey&&target?.closest?.('button,a[href],summary,[role="button"],[role="link"],[role="slider"]'))return;
+  if(nativeKey)e.preventDefault();
+  // A repeat after focus is restored is not a fresh decision to move.
+  if(e.repeat)return;
   audio.resume();
-  if(k===' '||k.startsWith('arrow'))e.preventDefault();
-  if(!e.repeat&&!overlay){
-    if(k==='e'&&g.mode==='flight')summon();
-    if(k==='f')interact();
-    if(k==='v'){
-      const next = cameraMode === 'chase' ? 'cockpit' : 'chase';
-      setCameraMode(next);
-      if(viewToggle)viewToggle.textContent = 'CAM: ' + next.toUpperCase();
-      audio.uiClick('click');
-    }
-    if(k==='escape')bridge()
+  if(flightKeys.has(k)){keys.add(k);return}
+  if(k==='e'&&g.mode==='flight')summon();
+  if(k==='f')interact();
+  if(k==='v'){
+    const next=cameraMode==='chase'?'cockpit':'chase';
+    setCameraMode(next);
+    if(viewToggle)viewToggle.textContent='CAM: '+next.toUpperCase();
+    audio.uiClick('click');
   }
-  keys.add(k)
-};
-onkeyup=e=>keys.delete(e.key.toLowerCase());
-document.onvisibilitychange=()=>{if(document.hidden&&!overlay&&!districtOpen)bridge()};
+  if(k==='escape')bridge();
+});
+window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur',stop);
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)return;
+  stop();
+  if(!overlay&&!districtOpen)bridge();
+});
 const stick=$('stick');
 function aim(e){
   if(e.pointerId!==finger)return;
@@ -778,7 +789,7 @@ function aim(e){
 }
 stick.onpointerdown=e=>{audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
 stick.onpointermove=aim;
-stick.onlostpointercapture=()=>{finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
+stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
 
 hangar();
 let previous=performance.now(),hud='';
