@@ -35,3 +35,19 @@ Board a ship and open Bridge → Free flight, or walk to the helm. Hold the stic
 After boarding, open **Bridge → The Choir Line** to start the convoy story. For an assisted flight, use **Crew station → Command a landing**. Astra records completed approaches in the Landing atlas. On Aurelia, collect four ferrite below 30 metres. At a clearance of five metres or less, open **Bridge → Field station** to build a service station, or keep the ore for the Nacre repeater. Construction and the repeater each consume four ferrite.
 
 To run freight, keep mined ore aboard, plot Nacre from **Bridge → Hearth harbor**, fly the assisted N-04 approach and secure the landing gear. Open the mineral exchange, load one manifest, then deliver it. Hearth receiving, the reduced ship hold and the exact fleet credit payment persist across reloads.
+
+## Host a Relay War match
+
+Extract the release and run `npm start` in the AshenReach folder. Open
+`http://localhost:4178/`, board a ship, and choose **Bridge → Fleet battles**.
+Choose your hull and callsign, host a room and copy its invite. The host can
+launch with any number of human pilots from one to six. AI pilots fill the
+remaining seats. The same host can launch a rematch after the result.
+
+For two devices on a LAN, start with `HOST=0.0.0.0 npm start` and visit the
+host computer's LAN address on port 4178 before copying the invitation.
+For hosted play, run one instance of the included Node container with HTTPS
+in front of its HTTP port. It accepts the hosting provider's PORT variable.
+Rooms are in memory and end when the server restarts. A browser tab can reclaim
+its seat on reload within 45 seconds. Static hosting and the standalone HTML
+support the solo game. Fleet battles require the running Node server.
