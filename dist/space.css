@@ -98,8 +98,16 @@ nav>*{pointer-events:auto}
 
 [hidden]{display:none!important}
 body:has(.fleet-selector:not([hidden])) #cockpit-hud,aside:empty{display:none}
-@media(pointer:fine){#stick{visibility:hidden}nav{bottom:5%}}
-@media(any-pointer:coarse){footer{display:none}}
+#heading:focus-visible{outline:2px solid #ffd798;outline-offset:4px}
+#controls:focus-visible{outline:2px solid #ffd798;outline-offset:5px}
+#help:empty{display:none}
+@media not (any-pointer:coarse){#stick{visibility:hidden}}
+@media(pointer:fine){nav{bottom:max(42px,env(safe-area-inset-bottom))}}
+@media(any-pointer:coarse){#help{display:none}}
+@media(any-pointer:coarse) and (any-pointer:fine){
+ nav{bottom:calc(54px + env(safe-area-inset-bottom))}
+ #help:not(:empty){display:block;bottom:max(7px,env(safe-area-inset-bottom));padding-inline:10px}
+}
 
 /* Tactical Cockpit HUD */
 #cockpit-hud{

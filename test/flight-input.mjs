@@ -9,7 +9,7 @@ const handlers=source.slice(source.indexOf('const flightKeys='),source.indexOf('
 function harness(){
  const events={}, documentEvents={}, stick={firstElementChild:{style:{}},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:64,height:64}}};
  const mock={
-   keys:new Set(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
+   keys:new Set(),buttonFlightHolds:new Map(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
    window:{addEventListener(n,f){events[n]=f;}},
    document:{hidden:false,addEventListener(n,f){documentEvents[n]=f;}},
    audio:{resume(){},uiClick(){}},
@@ -76,4 +76,35 @@ test('hiding still opens the Bridge, Escape still works, touch cancel ignores ol
  key('Escape');
  assert.equal(mock.bridgeCount,2);
  assert.equal(mock.keys.size,0);
+});
+
+const heldSource=source.slice(source.indexOf('const buttonFlightHolds'),source.indexOf('function stop()'));
+const holdButtonSource=source.slice(source.indexOf('function holdFlightButton'),source.indexOf('function renderActions'));
+function holdHarness(){
+ let b;
+ const mock={keys:new Set(),button(){return (b={dataset:{},setAttribute(){},setPointerCapture(){}})}};
+ const {holdFlightButton,isHeld,buttonFlightHolds}=runInNewContext(
+   heldSource+'\n'+holdButtonSource+'\n({holdFlightButton,isHeld,buttonFlightHolds});',mock);
+ holdFlightButton('Climb','u',{});
+ return {mock,button:b,isHeld,buttonFlightHolds};
+}
+const event=(key,extras={})=>({key,preventDefault(){this.defaultPrevented=true},...extras});
+test('hold-only buttons act deliberately on Space or Enter and release on keyup or blur',()=>{
+ const {button:b,isHeld}=holdHarness();
+ const repeat=event(' ',{repeat:true}); b.onkeydown(repeat);
+ assert.equal(repeat.defaultPrevented,true);assert.equal(isHeld('u'),false);
+ const press=event(' ');b.onkeydown(press);
+ assert.equal(press.defaultPrevented,true);assert.equal(isHeld('u'),true);
+ b.onkeyup(event(' '));assert.equal(isHeld('u'),false);
+ b.onkeydown(event('Enter'));assert.equal(isHeld('u'),true);
+ b.onblur();assert.equal(isHeld('u'),false);
+});
+test('releasing one input does not cancel another source holding the same direction',()=>{
+ const {mock,button:b,isHeld,buttonFlightHolds}=holdHarness();
+ b.onpointerdown({pointerId:3,button:0});b.onkeydown(event(' '));
+ b.onlostpointercapture({pointerId:8});assert.equal(isHeld('u'),true);
+ b.onkeyup(event(' '));assert.equal(isHeld('u'),true);
+ mock.keys.add('u');b.onpointercancel({pointerId:3});
+ assert.equal(buttonFlightHolds.size,0);assert.equal(isHeld('u'),true);
+ mock.keys.clear();assert.equal(isHeld('u'),false);
 });
