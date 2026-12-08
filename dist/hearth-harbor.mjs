@@ -72,11 +72,11 @@ export function advanceApproach(s,p,dt,relief){
 export function dockHarbor(s,p,ledger,hull){
  if(!harborStatus(p,s)?.ready)return false;
  s.harborApproach=false;s.v.set(0,0,0);
- ledger.harbor={body:1,pad:p.id,hull,position:s.p.toArray(),forward:s.forward.toArray(),right:s.right.toArray()};
+ ledger.harbor={body:p.body,pad:p.id,hull,position:s.p.toArray(),forward:s.forward.toArray(),right:s.right.toArray()};
  return true;
 }
 export function restoreHarbor(s,p,record,hull){
- if(!p||record?.body!==1||record.pad!==p.id||record.hull!==hull)return false;
+ if(!p||record?.body!==p.body||record.pad!==p.id||record.hull!==hull)return false;
  for(const key of ['position','forward','right'])if(!Array.isArray(record[key])||record[key].length!==3||!record[key].every(Number.isFinite))return false;
  const pose={...s,p:V().fromArray(record.position),v:V()};
  if(!harborStatus(p,pose)?.ready)return false;
