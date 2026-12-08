@@ -29,3 +29,28 @@ test('invited pilot retains their seat, host command transfers on exit, remotes 
   assert.equal(resumed.host, guest.id);
   assert.ok(resumed.game.ships[owner.id].bot);
 });
+
+test('a late pilot takes the active ship and can refit only on a new launch', async (t) => {
+  const server = createServer(fleetService());
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/fleet?';
+  async function post(action, seat = {}, values = {}) {
+    const response = await fetch(url + new URLSearchParams({action, room: seat.code || '', ...values}), {
+      method: 'POST', headers: {Authorization: 'Bearer ' + (seat.token || '')}
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  const host = await post('create');
+  await post('start', host);
+  const guest = await post('join', {code: host.code}, {hull: 2});
+  const current = (await post('input', guest)).game.ships[guest.id];
+  assert.equal(current.hull, 1);
+  assert.equal(current.hp, 150);
+  assert.equal(current.nextHull, 2);
+  await post('leave', guest);
+  const returned = (await post('input', host)).game.ships[guest.id];
+  assert.equal(returned.hull, 1);
+  assert.equal(returned.nextHull, undefined);
+});

@@ -5,6 +5,7 @@ export function fleetService() {
   function release(room, id) {
     room.members.delete(id);
     const s = room.game.ships[id];
+    delete s.nextHull;
     s.bot = true;
     s.name = room.names[id];
     s.input = null;
@@ -80,8 +81,8 @@ export function fleetService() {
       r.members.set(s.id, { token, seen: Date.now() });
       s.bot = false;
       s.name = (q.get('name') || 'Captain').trim().slice(0, 20) || 'Captain';
-      s.hull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
-      spawn(s);
+      s.nextHull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
+      if (g.stage === 'lobby') spawn(s);
       return reply(200, { code, token, id: s.id });
     }
     if (!['start', 'leave', 'input'].includes(action))

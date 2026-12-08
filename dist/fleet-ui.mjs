@@ -167,6 +167,12 @@ function render() {
             ' · ' +
             me.kills +
             ' kills';
+  if (live) {
+    const hullNames = ['Peregrine', 'Bastion', 'Vesper'];
+    $('status').textContent += ' · ' + hullNames[me.hull];
+    if (me.nextHull != null && me.nextHull !== me.hull)
+      $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
+  }
   $('roster').textContent = g.ships
     .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : ''))
     .join('   /   ');

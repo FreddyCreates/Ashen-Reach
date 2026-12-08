@@ -5,6 +5,8 @@ export const hulls = [
 ];
 const callsigns = ['Astra', 'Cinder', 'Ibis', 'Wraith', 'Echo', 'Sable'];
 export function spawn(s) {
+  s.hull = s.nextHull ?? s.hull;
+  delete s.nextHull;
   s.x = s.team ? 840 : 120;
   s.y = 155 + 125 * Math.floor(s.id / 2);
   s.hp = hulls[s.hull].hp;

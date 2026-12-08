@@ -12,3 +12,17 @@ test('AI fleets contest a moving relay, fight, and finish within the deadline', 
   tick(m, 0.05);
   assert.equal(JSON.stringify(m), end);
 });
+
+test('a queued refit preserves the full death timer and applies once on respawn', () => {
+  const game = match();
+  game.stage = 'battle';
+  const ship = game.ships[1];
+  Object.assign(ship, {bot: false, hp: 0, respawn: 4, nextHull: 2});
+  tick(game, 0.05);
+  assert.equal(ship.hp, 0);
+  assert.equal(ship.hull, 1);
+  for (let i = 0; i < 81; i++) tick(game, 0.05);
+  assert.equal(ship.hull, 2);
+  assert.equal(ship.hp, 105);
+  assert.equal(ship.nextHull, undefined);
+});
