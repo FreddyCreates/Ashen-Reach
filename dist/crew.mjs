@@ -4,6 +4,7 @@ export function loadCrew(storage){try{const c=JSON.parse(storage.getItem(slot));
  return {id:crypto.randomUUID?.()||'navigator-'+Date.now().toString(36),name:'Astra',duty:'standby',log:[],visits:0}
 }
 export function recordCrew(c,storage,event,world,ship){
+ c.sequence=(c.sequence??c.log.length)+1;
  c.log.push({event,world,ship,at:new Date().toISOString()});c.log=c.log.slice(-48);
  try{storage.setItem(slot,JSON.stringify(c))}catch{}
 }
