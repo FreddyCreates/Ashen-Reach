@@ -18,6 +18,7 @@ import {newLedger,extract,capacity,quote,resources,sell,upgrade} from './mining.
 import {activeMarketManifest,marketInventory,createMarketManifest,settleMarketManifest,cancelMarketManifest} from './market-manifest.mjs';
 import {commission, commissionedBuilding, commissionDelivery} from './hearth-commission.mjs';
 import {loadCrew,recordCrew,pilot} from './crew.mjs';
+import {exportPassport,readPassport,importPassport} from './crew-passport.mjs';
 import {createSurvey,advanceSurvey,surveyStatus} from './survey.mjs';
 import {createTrajectory,stepTrajectory,orbitReadout,showTrajectory} from './orbital-flight.mjs';
 import {openFreeport} from './freeroam.mjs';
@@ -277,9 +278,32 @@ function crewStation(){
  const observation=last?' Last landing: '+world(last.world,tick).name+', '+(last.latitude*180/Math.PI).toFixed(2)+'° lat, '+(last.longitude*180/Math.PI).toFixed(2)+'° lon.':'';
  const history=c.log.slice(-3).map(e=>e.event+' · '+e.world).join(' / ');
  panel('Astra · navigator','Crew '+c.id.slice(0,8)+' · '+c.visits+' completed scans. '+observation+' '+history,[
- ['Command a landing',orderLanding],['Landing atlas',landingAtlas],
+ ['Command a landing',orderLanding],['Landing atlas',landingAtlas],['Crew passport',passportPanel],
  ['Assign survey pilot',()=>{relieveNavigator(c);c.duty='survey';receipt('Accepted survey command');survey()}],
  ['Relieve pilot',()=>{relieveNavigator(c);receipt('Returned manual control');unpause()}],['Bridge',bridge]])
+}
+function passportPanel(){
+ panel('Crew passport','Transfer Astra’s identity, recent log and landing atlas between local saves.',[
+  ['Export passport',()=>{
+   const url=URL.createObjectURL(new Blob([exportPassport(g.crew)],{type:'application/json'}));
+   const link=document.createElement('a');link.href=url;link.download='astra-crew.json';link.click();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }],
+  ['Import passport',()=>{
+   const input=document.createElement('input');input.type='file';input.accept='.json,application/json';
+   input.onchange=async()=>{
+    const file=input.files[0];if(!file)return;
+    try{
+     if(file.size>131072)throw Error('Passport is too large.');
+     const raw=await file.text(),next=readPassport(raw),replace=next.id!==g.crew.id;
+     panel('Review crew passport','Incoming navigator '+next.id+' · '+next.sequence+' recorded events. '+(replace?'Replaces this save’s navigator and releases their orders.':'Conflicting history will be rejected.'),[
+      [replace?'Replace navigator':'Import memories',()=>{
+       try{g.crew=importPassport(g.crew,raw,crewStorage,replace);crewStation();tell('Crew passport restored.')}
+       catch(error){tell(error.message)}
+      }],['Cancel',crewStation]]);
+    }catch(error){tell(error.message)}
+   };input.click();
+  }],['Crew station',crewStation]]);
 }
 function takeHelm(){
  if(g.crew.duty==='helm'){relieveNavigator(g.crew);receipt('Captain took the helm')}
