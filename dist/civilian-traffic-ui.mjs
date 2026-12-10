@@ -14,8 +14,9 @@ function element(tag,text,cls){
 function updateContacts(snapshot){
   contacts.length=0;
   for(const [slot,p] of snapshot.pilots.entries()){
-    if(p.position.phase!=='flight')continue;
-    contacts.push({name:p.name,ship:p.ship,color:colors[p.role],slot,from:p.position.from,to:p.position.to,
+    const docked=p.berth==='Hearth F-01';
+    if(p.position.phase!=='flight'&&!docked)continue;
+    contacts.push({name:p.name,ship:p.ship,color:colors[p.role],slot,hearthCarrier:p.id==='iren-voss',docked,from:docked?1:p.position.from,to:docked?1:p.position.to,
       departureTick:p.position.departureTick,arrivalTick:p.position.arrivalTick,front:false});
   }
 }
@@ -100,7 +101,7 @@ function eventText(e){
 }
 function positionText(p){
   const pos=p.position;
-  if(pos.phase==='dock')return 'Docked at '+worldName(pos.world);
+  if(pos.phase==='dock')return 'Docked at '+(p.berth??worldName(pos.world));
   const min=(Math.max(0,pos.arrivalTick-animateTick())*current.interval/60000).toFixed(1);
   return worldName(pos.from)+' → '+worldName(pos.to)+' · ETA '+min+' min';
 }
@@ -133,7 +134,7 @@ function renderBoard(){
     detail.replaceChildren(
       element('h3',character.name+' / '+character.ship),
       element('p',character.story),
-      element('p',positionText(character)+(pos.cargo?' · '+pos.cargo.units+' '+pos.cargo.good:''),'traffic-route'),
+      element('p',positionText(character)+(pos.cargo?' · '+pos.cargo.units+' '+pos.cargo.good:'')+(character.manifestId?' · Manifest '+character.manifestId:''),'traffic-route'),
       element('p',`${character.delivered} cargo delivered · ${character.surveys} surveys · ${character.patrols} patrols`),
       element('p',character.lastEvent?eventText(character.lastEvent):'No recorded action yet.')
     );

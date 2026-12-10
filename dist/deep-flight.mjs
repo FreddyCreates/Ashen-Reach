@@ -1,5 +1,5 @@
 // Metres in a double-precision reference frame. Project only camera-relative differences.
-import {harborFor,harborMesh} from './hearth-harbor.mjs';
+import {harborFor,harborMesh,freightBerth} from './hearth-harbor.mjs';
 import {stationMesh,stationDistance} from './field-station.mjs';
 import {Vector3} from './three.module.js';
 import {bedrock,relief,surfaceColor} from './planet-geography.mjs';
@@ -144,7 +144,7 @@ function drawCivilianTraffic(s,up,focal,w,h,tri){
   ship.front=false;
   const from=s.system[ship.from-first],to=s.system[ship.to-first];
   if(!from||!to)continue;
-  const t=Math.max(0,Math.min(1,(tick-ship.departureTick)/(ship.arrivalTick-ship.departureTick)));
+  const t=ship.docked?1:Math.max(0,Math.min(1,(tick-ship.departureTick)/(ship.arrivalTick-ship.departureTick)));
   const separation=from.center.distanceTo(to.center);
   const offset=(ship.slot-2.5)*.055, height=Math.sin(Math.PI*t)*separation*(.088+ship.slot*.005);
   contactPose.copy(from.center).lerp(to.center,t);
@@ -152,6 +152,19 @@ function drawCivilianTraffic(s,up,focal,w,h,tri){
   contactPose.x+=radius*offset;
   contactPose.y+=radius*.44+height;
   contactPose.z+=radius*1.23;
+  const port=ship.hearthCarrier&&(from.id===1||to.id===1)?harborFor(s.system[1-first],relief):null;
+  if(port){
+   const endpoint=freightBerth(port);
+   if(ship.docked)contactPose.copy(endpoint);
+   else{
+    // Reserve the last/first fifth of the leg for a vertical harbor approach.
+    const progress=from.id===1?t:1-t;
+    const climb=Math.min(1,progress*5);
+    endpoint.addScaledVector(port.up,climb*from.r*.65);
+    const blend=Math.min(1,Math.max(0,(progress-.2)/.3));
+    contactPose.lerp(endpoint,1-blend);
+   }
+  }
   contactVector.copy(contactPose).sub(s.p);
   const depth=contactVector.dot(s.forward),d2=contactVector.lengthSq();
   if(depth<.5||!Number.isFinite(d2)||occluded(s,contactVector.x,contactVector.y,contactVector.z,d2))continue;
@@ -166,9 +179,11 @@ function drawCivilianTraffic(s,up,focal,w,h,tri){
   contactNose.y+=(to.r-from.r)*.44+Math.PI*Math.cos(Math.PI*t)*separation*(.088+ship.slot*.005);
   contactNose.z+=(to.r-from.r)*1.23;
   contactNose.normalize();
+  if(ship.docked)contactNose.copy(port.forward);
   contactWing.set(0,0,1).cross(contactNose).normalize();
   if(contactWing.lengthSq()<.05)contactWing.set(1,0,0).cross(contactNose).normalize();
   contactTop.copy(contactNose).cross(contactWing).normalize();
+  if(ship.docked){contactWing.copy(port.right);contactTop.copy(port.up)}
   const projected=trafficHull.map(([x,y,z])=>{
    contactTemp.copy(contactVector).addScaledVector(contactWing,x).addScaledVector(contactTop,y).addScaledVector(contactNose,z);
    const d=contactTemp.dot(s.forward);

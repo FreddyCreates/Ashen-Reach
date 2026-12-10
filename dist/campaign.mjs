@@ -1,3 +1,4 @@
+import {unmanifestedUnits} from './market-manifest.mjs';
 // The campaign and its cargo live in the same mining ledger snapshot.
 // The combat encounter is transient. Its completed objective survives a reload.
 const stages = ['signal', 'repeater', 'blockade', 'broadcast', 'complete'];
@@ -33,7 +34,7 @@ export function acceptSignal(ledger) {
 export function fitRepeater(ledger, worldId) {
   if (ledger.campaign.stage !== 'repeater') return 'The relay has no open installation order.';
   if (worldId !== 1) return 'The relay socket is at Nacre freeport.';
-  if (ledger.ore[0] < 4) return 'Four units of ferrite are required. Extract ferrite on Aurelia.';
+  if (unmanifestedUnits(ledger,0) < 4) return 'Four units of ferrite are required. Extract ferrite on Aurelia.';
   ledger.ore[0] -= 4;
   ledger.campaign.stage = 'blockade';
   return 'Repeater online. Nine Lanterns is transmitting from Orison. Open The Choir Line on your bridge.';

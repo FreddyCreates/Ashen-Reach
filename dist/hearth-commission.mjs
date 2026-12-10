@@ -1,4 +1,4 @@
-import {activeMarketManifest} from './market-manifest.mjs';
+import {unmanifestedUnits} from './market-manifest.mjs';
 
 const commissions = new Map([
   ['Lantern Guild', {id:'depot', name:'Cold-chain depot', cargo:'brine ice', resource:1, units:8, source:1, place:'Nacre', reward:72}],
@@ -18,10 +18,7 @@ export function commissionDelivery(ledger, docked) {
   const job = commission(ledger);
   if (!job || !docked) return 'Secure your hull at Hearth N-04 to deliver.';
   if (commissionedBuilding(ledger)) return job.name + ' is already operating.';
-  const manifest = activeMarketManifest(ledger);
-  const reserved = manifest?.resource === job.resource ? manifest.units : 0;
-  const aboard = ledger.ore[job.resource];
-  if (!Number.isSafeInteger(aboard) || aboard - reserved < job.units)
+  if (unmanifestedUnits(ledger,job.resource) < job.units)
     return 'Deliver ' + job.units + ' units of unmanifested ' + job.cargo + '.';
   if (!Number.isSafeInteger(ledger.credits) || !Number.isSafeInteger(ledger.credits + job.reward))
     return 'Unable to settle this fleet balance.';
