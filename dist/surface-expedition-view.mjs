@@ -15,6 +15,13 @@ function create(s,hull){
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(67,1,.1,1800),family=s.frame.body.id%4;
  const light=surfaceLightFor(family);scene.background=new T.Color(light.haze);scene.fog=new T.FogExp2(scene.background,light.density);
  scene.add(new T.HemisphereLight(light.sky,light.ground,1.65));const sun=new T.DirectionalLight(light.sun,2.5);sun.position.set(-80,100,30);scene.add(sun);
+ const held=new T.Group();camera.add(held);scene.add(camera);
+ if(s.online){
+  const dark=new T.MeshStandardMaterial({color:0x222d35,metalness:.7,roughness:.36}),shell=new T.MeshStandardMaterial({color:0x99968a,metalness:.35,roughness:.55}),glow=new T.MeshStandardMaterial({color:0x65d3ff,emissive:0x42b1e6,emissiveIntensity:2});
+  const part=(w,h,d,x,y,z,mat)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);held.add(m)};
+  part(.15,.18,.55,0,0,0,dark);part(.18,.08,.35,0,.105,-.03,shell);part(.07,.075,.28,0,.015,-.38,dark);part(.055,.035,.1,0,.16,-.08,glow);
+  part(.11,.22,.13,0,-.17,.08,shell);part(.13,.11,.18,0,.02,.34,dark);
+ }
  const stream=new TerrainStream(scene,s.frame);stream.update(s.x,s.z);
  const water=makeCoastalWater(family,light);if(water)scene.add(water);
  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -30,7 +37,7 @@ function create(s,hull){
  }
  ship?.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
  const markers=s.sites.map(t=>{const root=new T.Group();root.add(model(t.kind==='sample'?surveyCacheMesh():sentinelMesh()));root.position.set(t.x,localHeight(s.frame,t.x,t.z)+1.4,t.z);scene.add(root);return {root,t}});
- return {canvas,renderer,scene,camera,markers,s,stream,water,sun,mats,shipDetail,remote:new Map(),w:0,h:0};
+ return {canvas,renderer,scene,camera,markers,s,stream,water,sun,mats,shipDetail,held,remote:new Map(),w:0,h:0};
 }
 export function drawSurface(s,hull){
  if(!s){if(active)dispose();return}if(!active||active.s!==s){dispose();active=create(s,hull)}
@@ -41,6 +48,7 @@ export function drawSurface(s,hull){
  const y=Math.max(s.frame.body.id%4===0?-Infinity:0,localHeight(s.frame,s.x,s.z))+1.8;
  a.sun.position.set(s.x-80,y+100,s.z+30);a.sun.target.position.set(s.x,y,s.z);
  a.camera.position.set(s.x,y,s.z);a.camera.lookAt(s.x+Math.sin(s.yaw)*12,y-.4,s.z-Math.cos(s.yaw)*12);
+ if(s.online&&a.held){a.held.position.set(.32,-.28+(s.remote?.self.reloadMs>0?-.16:0),-.66+(s.recoil||0)*.6);a.held.rotation.x=(s.recoil||0)*.5;}
  for(const {root,t} of a.markers){root.visible=t.kind==='sample'?!t.taken:t.hp>0;root.rotation.y=t.kind==='drone'?Math.atan2(s.x-t.x,s.z-t.z):0}
  if(s.online&&s.remote){
   const list=[...s.remote.players.filter(p=>p.hp>0).map(p=>({...p,kind:'player'})),...s.remote.loot.map(l=>({...l,kind:'loot'})),...s.remote.control.map(c=>({...c,kind:'control',faction:s.remote.territory[c.id]}))];

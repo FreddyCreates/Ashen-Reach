@@ -16,6 +16,10 @@ var heading = 0.0
 var ready_world = false
 var clock = 0.0
 var shot_clock = 0.0
+var confirmed_shot = -1
+var confirmed_damage = -1
+var hit_flash = 0.0
+var damage_flash = 0.0
 var mouse_turn = 0.0
 var weapon = Node3D.new()
 var crosshair = Label.new()
@@ -162,6 +166,16 @@ func apply_snapshot(data: Dictionary) -> void:
   Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
   return
  var p: Dictionary = data.self
+ var serial = int(p.get("shotSerial",0))
+ var damage = int(p.get("damageSerial",0))
+ if confirmed_shot >= 0 and serial != confirmed_shot:
+  shot_clock = .14
+  if p.get("lastShotResult","") in ["Hit","Defeated"]:
+   hit_flash = .18
+ if confirmed_damage >= 0 and damage != confirmed_damage:
+  damage_flash = .3
+ confirmed_shot = serial
+ confirmed_damage = damage
  if network_smoke:
   if smoke_seq < 0:
    smoke_seq = int(p.seq)
@@ -176,7 +190,8 @@ func apply_snapshot(data: Dictionary) -> void:
   menu.hide()
   crosshair.show()
   Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
- hud.text = "%s | HP %d | Kills %d\n%s\nW/S move · A/D or mouse aim · Fire LMB · F loot · C capture · R respawn · B carbine · H heal · 1/2 equip" % [p.faction,p.hp,p.score,JSON.stringify(p.inventory)]
+ hud.text = "%s | HP %d | Kills %d\n%s\nWASD move · Mouse aim · Shift sprint · Fire LMB · F loot · C capture · R recharge/respawn · B carbine · H heal · 1/2 equip" % [p.faction,p.hp,p.score,JSON.stringify(p.inventory)]
+ hud.text += "\n%s  %s / %s" % [p.weapon,p.get("charge",0),p.get("capacity",0)]
  var wanted = {}
  for q in data.players:
   if int(q.hp)>0:
@@ -217,7 +232,7 @@ func _unhandled_input(event: InputEvent) -> void:
   if event.keycode == KEY_C:
    net.enqueue("capture")
   elif event.keycode == KEY_R:
-   net.enqueue("respawn")
+   net.enqueue("respawn" if int(net.snapshot.self.hp)<=0 else "reload")
   elif event.keycode == KEY_B:
    net.enqueue("supply",{"item":"carbine"})
   elif event.keycode == KEY_H:
@@ -247,18 +262,20 @@ func _process(delta: float) -> void:
   item.node.rotation.y = lerp_angle(item.node.rotation.y,item.yaw,1.0-exp(-delta*12.0))
  clock += delta
  shot_clock = maxf(0.0,shot_clock-delta)
+ hit_flash = maxf(0.0,hit_flash-delta)
+ damage_flash = maxf(0.0,damage_flash-delta)
+ crosshair.text = "×" if hit_flash>0.0 else "+"
+ crosshair.modulate = Color(1.0,.4,.3) if damage_flash>0.0 else (Color(1.0,.75,.35) if hit_flash>0.0 else Color.WHITE)
+ weapon.position.z = shot_clock*.3
+ weapon.position.y = -.15 if int(net.snapshot.self.get("reloadMs",0))>0 else 0.0
  if clock < .125:
   return
  clock = 0.0
  var captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
- var turn = (float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))+mouse_turn) if captured else 0.0
+ var turn = mouse_turn if captured else 0.0
+ var strafe = (float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))) if captured else 0.0
  var drive = (float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))) if captured else 0.0
- var firing = captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and shot_clock<=0.0
- if firing and not net.busy:
-  shot_clock=.5
-  weapon.position.z=.035
- else:
-  weapon.position.z=0.0
- net.tick(clampf(turn,-1.0,1.0),drive,firing)
- if not net.busy or absf(turn)>0.001:
+ var firing = captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+ if not net.busy:
+  net.tick(clampf(turn,-1.0,1.0),drive,firing,strafe,captured and Input.is_physical_key_pressed(KEY_SHIFT))
   mouse_turn=0.0

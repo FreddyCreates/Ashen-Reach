@@ -300,3 +300,5 @@ body:has(#war-crosshair:not([hidden])) #war-crosshair{display:block;position:fix
 .dispatch-board #choices button {min-height:44px}
 .dispatch-board #choices button:first-of-type {border-color:#efca79;color:#fce4ad}
 @media(max-width:600px){.dispatch-board .convoy-route{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+#war-crosshair.confirmed-hit{color:#ffc570;font-size:30px;text-shadow:0 0 8px #000}

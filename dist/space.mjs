@@ -58,7 +58,7 @@ const isHeld=key=>{
  for(const b of buttonFlightHolds.keys())if(b.dataset.flightKey===key)return true;
  return false;
 };
-function stop(){keys.clear();buttonFlightHolds.clear();axis=[0,0];finger=null;const s=$('stick');if(s&&s.firstElementChild)s.firstElementChild.style.transform=''}
+function stop(){if(document.pointerLockElement)document.exitPointerLock?.();keys.clear();buttonFlightHolds.clear();axis=[0,0];finger=null;const s=$('stick');if(s&&s.firstElementChild)s.firstElementChild.style.transform=''}
 let focusPending=false;
 function focusAfterTransition(){
  const active=document.activeElement;
@@ -100,8 +100,9 @@ function hangar(){
  }
  $('choices').append(pick);
  const dispatch=dispatchState(ledger);
+ button('WARFRONT · Faction assault',()=>{save.ship=g.ship;persist();launch();warfront()},$('choices')).classList.add('primary-dispatch');
  const intro=document.createElement('p');intro.className='first-dispatch-intro';
- intro.textContent=dispatch==='complete'?'Dispatch delivered. Your ship, your route.':'Hearth is waiting on ice. Run your first freight job for 76 credits, or board and fly your own route.';
+ intro.textContent=dispatch==='complete'?'Dispatch delivered. Your ship, your route.':'Enter the faction war, fight hostile patrols, or take an optional freight job.';
  $('choices').append(intro);
  if(dispatch!=='complete')button(dispatch==='new'?'First Dispatch · 76 cr':'Resume First Dispatch',()=>openDispatchFromHangar(ship),$('choices')).classList.add('primary-dispatch');
  const row=document.createElement('div');row.className='launch-row';const stats=document.createElement('span');
@@ -701,7 +702,7 @@ function holdFlightButton(label,key,a){
  b.dataset.flightKey=key;
 }
 function renderActions(a){
- if(g.mode==='surface'&&war){const b=button('Fire',()=>war?.enqueue('fire'),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Loot',warLoot,a);button('Capture',()=>war.enqueue('capture'),a);button('Supply',warSupply,a);button('Respawn',()=>war.enqueue('respawn'),a);button('Exit warfront',exitWar,a);return}
+ if(g.mode==='surface'&&war){const b=button('Fire',()=>war?.enqueue('fire'),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Loot',warLoot,a);button('Capture',()=>war.enqueue('capture'),a);button('Reload',()=>war.enqueue('reload'),a);button('Mouse aim',()=>{document.body.requestPointerLock?.()},a);button('Supply',warSupply,a);button('Respawn',()=>war.enqueue('respawn'),a);button('Exit warfront',exitWar,a);return}
  if(g.mode==='surface'){button('Collect sample',interact,a);const b=button('Fire',()=>fireGround(g.expedition,ledger),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Board vessel',boardSurface,a);return}
  if(g.mode==='journey'){
   if(dispatchState(ledger)==='loaded')button('Dispatch',()=>firstDispatch(),a);
@@ -779,7 +780,7 @@ function update(dt){
  const throttleRatio = Math.abs(z);
  audio.updateEngine(throttleRatio, g.mode==='journey'?(g.journey?.v.length()||0)/10000:0.3, g.mode==='journey'&&g.journey?.cruise);
 
- if(g.mode==='surface'&&war){war.step(g.expedition,{turn:x/mag,drive:-z/mag,fire:keys.has(' ')||keys.has('fire')},performance.now(),dt);return}
+ if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):x/mag;war.step(g.expedition,{turn,drive:-z/mag,strafe:locked?x/mag:0,sprint:keys.has('shift'),fire:keys.has(' ')||keys.has('fire')},performance.now(),dt);if(sendAim)warMouseTurn-=turn;return}
  if(g.mode==='surface'){stepExpedition(g.expedition,{turn:x/mag,drive:-z/mag},dt,ledger);if(keys.has(' ')||keys.has('fire'))fireGround(g.expedition,ledger);if(g.expedition.hp<=0)boardSurface();return}
  if(g.mode==='journey'){
   const s=g.journey;if(x||isHeld('i')||isHeld('k'))s.aim=false;
@@ -927,8 +928,13 @@ if(neuralBars && neuralBars.children.length === 0){
   }
 }
 
-const flightKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','i','k','u','j',' ']);
-const actionKeys=new Set(['e','f','v','escape']);
+let warMouseTurn=0;
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&!overlay)warMouseTurn=Math.max(-4,Math.min(4,warMouseTurn+e.movementX*.045))});
+document.addEventListener('mousedown',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&e.button===0&&!overlay)keys.add('fire')});
+document.addEventListener('mouseup',e=>{if(e.button===0)keys.delete('fire')});
+document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement){warMouseTurn=0;keys.delete('fire')}});
+const flightKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','i','k','u','j',' ','shift']);
+const actionKeys=new Set(['e','f','v','escape','r','c']);
 window.addEventListener('keydown',e=>{
   const target=e.target;
   if(e.defaultPrevented||overlay||districtOpen||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||
@@ -943,6 +949,8 @@ window.addEventListener('keydown',e=>{
   if(flightKeys.has(k)){keys.add(k);return}
   if(k==='e'&&g.mode==='flight')summon();
   if(k==='f')interact();
+  if(g.mode==='surface'&&war&&k==='r')war.enqueue(war.snapshot.self.hp<=0?'respawn':'reload');
+  if(g.mode==='surface'&&war&&k==='c')war.enqueue('capture');
   if(k==='v'){
     const next=cameraMode==='chase'?'cockpit':'chase';
     setCameraMode(next);
@@ -1056,6 +1064,7 @@ function frame(now){
     else{showTrajectory(null);render(g,clock)}
   }
   let cross=$('war-crosshair');if(!cross){cross=document.createElement('div');cross.id='war-crosshair';cross.textContent='+';document.body.append(cross)}cross.hidden=!(g.mode==='surface'&&war&&!overlay);
+  if(g.mode==='surface'&&war&&!overlay){cross.textContent=g.expedition.hitFlash?'×':'+';cross.style.color=g.expedition.damageFlash?'#ff7760':'';cross.classList.toggle('confirmed-hit',!!g.expedition.hitFlash);}
   updateCockpitHUD();
   const flight=g.mode==='journey'&&!overlay&&!districtOpen?g.journey:null;
   physicalCockpit=false;
@@ -1076,7 +1085,7 @@ function frame(now){
   const portStatus=harborStatus(approachPort,g.journey);
   const bomber=g.convoy&&g.enemies.find(ship=>ship.role==='torpedo');
   const threat=bomber?' · Bomber lock '+Math.ceil(5-bomber.lock)+'s':'';
-  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
+  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
 
