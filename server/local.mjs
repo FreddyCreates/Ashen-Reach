@@ -14,7 +14,7 @@ const port = Number(process.env.PORT ?? 4178);
 if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('PORT must be a number from 0 to 65535.');
 const persistent=process.env.ASHEN_MULTIPLAYER==='1';
 const stateDir=process.env.STATE_DIR||'./state';
-const war=persistent?await createWarService({dir:stateDir}):null;
+const war=persistent?await createWarService({dir:stateDir,patrols:true}):null;
 const traffic=persistent?await createTrafficService({dir:stateDir}).catch(error=>{
   console.error('Civilian traffic disabled:',error.message);
   return null;
