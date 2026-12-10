@@ -84,14 +84,14 @@
     </div>
   </div>
   <aside id="hud"></aside>
-  <section id="panel">
+  <section id="panel" aria-labelledby="heading">
     <small>SPIRIT FLEET</small>
-    <h1 id="heading"></h1>
+    <h1 id="heading" tabindex="-1"></h1>
     <p id="body"></p>
     <div id="choices"></div>
   </section>
   <div id="feedback" role="status"></div>
-  <nav id="controls" hidden>
+  <nav id="controls" aria-label="Flight controls" aria-describedby="help" tabindex="-1" hidden>
     <div id="stick" aria-label="Movement joystick"><i></i></div>
     <div id="actions"></div>
   </nav>
