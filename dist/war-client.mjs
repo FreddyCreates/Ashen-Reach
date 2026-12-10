@@ -26,14 +26,18 @@ export class WarClient{
  step(s,input,now,dt){
   if(!this.active)return;s.clock+=dt;
   if(this.snapshot){const p=this.snapshot.self;s.remote=this.snapshot;s.hp=p.hp;
+   if(s.shotSerial!==undefined&&(p.shotSerial||0)!==s.shotSerial){s.recoil=.14;s.hitFlash=(p.lastShotResult==='Hit'||p.lastShotResult==='Defeated')?.18:0;}
+   if(s.damageSerial!==undefined&&(p.damageSerial||0)!==s.damageSerial)s.damageFlash=.3;
+   s.shotSerial=p.shotSerial||0;s.damageSerial=p.damageSerial||0;
+   s.recoil=Math.max(0,(s.recoil||0)-dt);s.hitFlash=Math.max(0,(s.hitFlash||0)-dt);s.damageFlash=Math.max(0,(s.damageFlash||0)-dt);
    const k=1-Math.exp(-dt*18);s.x+=(p.x-s.x)*k;s.z+=(p.z-s.z)*k;s.yaw+=Math.atan2(Math.sin(p.yaw-s.yaw),Math.cos(p.yaw-s.yaw))*k;
   }
   if(this.busy||now<this.next)return;this.next=now+125;this.busy=true;
   const p=this.snapshot.self;
   let cmd=this.pending;this.pending=null;
-  if(!cmd&&p.hp>0&&(input.drive||input.turn||input.fire))cmd={type:'input',drive:input.drive||0,turn:input.turn||0,fire:!!input.fire};
+  if(!cmd&&p.hp>0&&(input.drive||input.turn||input.strafe||input.fire))cmd={type:'input',drive:input.drive||0,turn:input.turn||0,strafe:input.strafe||0,sprint:!!input.sprint,fire:!!input.fire};
   if(cmd?.type==='fire')this.fireAt=now+500;
-  (cmd?this.request('command','POST',{...cmd,seq:p.seq+1}):this.request('state')).then(r=>{this.failure=false;if(cmd&&r.event!=='Moved')this.notice=r.event||'Confirmed';}).catch(e=>{this.notice=e.message;this.failure=!this.snapshot||!['Weapon cooling','Recovery not ready','Territory contested','Outside control point','Loot unavailable','Player unavailable','Command rate limited','Secure friendly supply point required','Carbine already owned','Health already full','Insufficient salvage','Weapon not owned'].includes(e.message)}).finally(()=>{this.busy=false});
+  (cmd?this.request('command','POST',{...cmd,seq:p.seq+1}):this.request('state')).then(r=>{this.failure=false;if(cmd&&r.event!=='Moved')this.notice=r.event||'Confirmed';}).catch(e=>{this.notice=e.message;this.failure=!this.snapshot||!['Weapon cooling','Recovery not ready','Territory contested','Outside control point','Loot unavailable','Player unavailable','Command rate limited','Secure friendly supply point required','Carbine already owned','Health already full','Insufficient salvage','Weapon not owned','Charge full or recharging'].includes(e.message)}).finally(()=>{this.busy=false});
  }
  close(){this.active=false;this.pending=null}
 }

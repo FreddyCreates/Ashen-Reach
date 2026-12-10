@@ -50,14 +50,14 @@ func enqueue(kind: String, extra: Dictionary = {}) -> void:
   queued = extra.duplicate()
   queued["type"] = kind
 
-func tick(turn: float, drive: float, fire: bool) -> void:
+func tick(turn: float, drive: float, fire: bool, strafe: float = 0.0, sprint: bool = false) -> void:
  if busy or snapshot.is_empty():
   return
  var cmd = queued
  queued = {}
  if cmd.is_empty() and int(snapshot.self.hp)>0:
-  if fire or absf(turn)>0.001 or absf(drive)>0.001:
-   cmd = {"type":"input","turn":turn,"drive":drive,"fire":fire}
+  if fire or absf(turn)>0.001 or absf(drive)>0.001 or absf(strafe)>0.001:
+   cmd = {"type":"input","turn":turn,"drive":drive,"fire":fire,"strafe":strafe,"sprint":sprint}
  if cmd.is_empty():
   send("state")
  else:

@@ -176,7 +176,8 @@ func apply_snapshot(data: Dictionary) -> void:
   menu.hide()
   crosshair.show()
   Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
- hud.text = "%s | HP %d | Kills %d\n%s\nW/S move · A/D or mouse aim · Fire LMB · F loot · C capture · R respawn · B carbine · H heal · 1/2 equip" % [p.faction,p.hp,p.score,JSON.stringify(p.inventory)]
+ hud.text = "%s | HP %d | Kills %d\n%s\nWASD move · Mouse aim · Shift sprint · Fire LMB · F loot · C capture · R recharge/respawn · B carbine · H heal · 1/2 equip" % [p.faction,p.hp,p.score,JSON.stringify(p.inventory)]
+ hud.text += "\n%s  %s / %s" % [p.weapon,p.get("charge",0),p.get("capacity",0)]
  var wanted = {}
  for q in data.players:
   if int(q.hp)>0:
@@ -217,7 +218,7 @@ func _unhandled_input(event: InputEvent) -> void:
   if event.keycode == KEY_C:
    net.enqueue("capture")
   elif event.keycode == KEY_R:
-   net.enqueue("respawn")
+   net.enqueue("respawn" if int(net.snapshot.self.hp)<=0 else "reload")
   elif event.keycode == KEY_B:
    net.enqueue("supply",{"item":"carbine"})
   elif event.keycode == KEY_H:
@@ -251,7 +252,8 @@ func _process(delta: float) -> void:
   return
  clock = 0.0
  var captured = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
- var turn = (float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))+mouse_turn) if captured else 0.0
+ var turn = mouse_turn if captured else 0.0
+ var strafe = (float(Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_A))) if captured else 0.0
  var drive = (float(Input.is_physical_key_pressed(KEY_W))-float(Input.is_physical_key_pressed(KEY_S))) if captured else 0.0
  var firing = captured and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and shot_clock<=0.0
  if firing and not net.busy:
@@ -259,6 +261,6 @@ func _process(delta: float) -> void:
   weapon.position.z=.035
  else:
   weapon.position.z=0.0
- net.tick(clampf(turn,-1.0,1.0),drive,firing)
+ net.tick(clampf(turn,-1.0,1.0),drive,firing,strafe,captured and Input.is_physical_key_pressed(KEY_SHIFT))
  if not net.busy or absf(turn)>0.001:
   mouse_turn=0.0

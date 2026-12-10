@@ -1,7 +1,7 @@
 // Authoritative fictional combat and loot rules. No client supplied damage or rewards.
 import {randomUUID} from 'node:crypto';
 import {FACTIONS as factions,CONTROL,WAR_RADIUS,ground,hasLine} from '../dist/warfront-geography.mjs';
-const weapons={pulse:{damage:18,range:24,cooldown:480},carbine:{damage:26,range:42,cooldown:400}};
+const weapons={pulse:{damage:18,range:24,cooldown:480,charge:12,reload:1100},carbine:{damage:26,range:42,cooldown:400,charge:20,reload:1450}};
 export function newUniverse(){return {schema:1,players:{},loot:{},territory:{},revision:0}}
 const own=(o,k)=>Object.hasOwn(o,k);
 export function enlist(s,id,faction){
@@ -13,16 +13,37 @@ export const SUPPLY={carbine:5,repair:2};
 export function supplyPoint(s,p,now){
  return p.body===0?CONTROL.find(c=>s.territory[c.id]===p.faction&&range(c,p)<=8&&!Object.values(s.players).some(q=>q.hp>0&&q.body===p.body&&q.faction!==p.faction&&now-(q.seen||0)<=30000&&range(q,c)<24)):undefined;
 }
+export function weaponState(p,now){
+ const w=weapons[p.weapon]||weapons.pulse;
+ const saved=p.chargeBank?.[p.weapon],same=p.chargeWeapon===p.weapon,readyAt=same?(p.reloadAt||0):(saved?.reloadAt||0);
+ const charge=same?p.charge:saved?.charge;
+ return {capacity:w.charge,charge:readyAt&&now>=readyAt?w.charge:Math.max(0,Math.min(w.charge,charge??w.charge)),reloadMs:Math.max(0,readyAt-now)};
+}
+function syncCharge(p,now){
+ const state=weaponState(p,now);
+ if(p.chargeWeapon&&p.chargeWeapon!==p.weapon){p.chargeBank??={};p.chargeBank[p.chargeWeapon]={charge:p.charge,reloadAt:p.reloadAt||0};p.reloadAt=p.chargeBank[p.weapon]?.reloadAt||0;}
+ p.chargeWeapon=p.weapon;p.charge=state.charge;
+ if(!state.reloadMs)p.reloadAt=0;
+ return state;
+}
+function startReload(p,now){
+ const w=weapons[p.weapon];if(!w||!own(p.inventory,p.weapon))return false;
+ const state=syncCharge(p,now);
+ if(state.reloadMs||state.charge===state.capacity)return false;
+ p.reloadAt=now+w.reload;return true;
+}
 function fire(s,p,now){
   const w=weapons[p.weapon];if(!w||!own(p.inventory,p.weapon)||now-p.lastFire<w.cooldown)return null;
-  p.lastFire=now;let target=null,best=Infinity;
+  const state=syncCharge(p,now);if(state.reloadMs)return null;
+  if(state.charge===0){startReload(p,now);return 'Recharging'}
+  p.charge--;p.shotSerial=(p.shotSerial||0)+1;p.lastFire=now;let target=null,best=Infinity;
   for(const q of Object.values(s.players)){
    if(q===p||q.hp<=0||q.body!==p.body||q.faction===p.faction||now-(q.seen||0)>30000)continue;
    const d=range(p,q),dot=d>0?((q.x-p.x)*Math.sin(p.yaw)-(q.z-p.z)*Math.cos(p.yaw))/d:1;
    if(d<=w.range&&d<best&&dot>=.965&&hasLine(p,q)){target=q;best=d}
   }
-  let event='Miss';if(target){target.hp=Math.max(0,target.hp-w.damage);event='Hit';if(!target.hp){target.defeatedAt=now;const lootId=randomUUID();s.loot[lootId]={id:lootId,body:target.body,x:target.x,z:target.z,items:{...target.inventory},owner:target.id};target.inventory={};p.score=(p.score||0)+1;event='Defeated'}}
- return event;
+  let event='Miss';if(target){target.hp=Math.max(0,target.hp-w.damage);target.damageSerial=(target.damageSerial||0)+1;event='Hit';if(!target.hp){target.defeatedAt=now;const lootId=randomUUID();s.loot[lootId]={id:lootId,body:target.body,x:target.x,z:target.z,items:{...target.inventory},owner:target.id};target.inventory={};p.score=(p.score||0)+1;event='Defeated'}}
+ p.lastShotResult=event;return event;
 }
 export function command(s,id,cmd,now=Date.now()){
  const p=typeof id==='string'&&own(s.players,id)?s.players[id]:null;
@@ -33,14 +54,19 @@ export function command(s,id,cmd,now=Date.now()){
  let event;
  if(cmd.type==='respawn'){
   if(p.hp>0||now-(p.defeatedAt??now)<5000)return reject('Recovery not ready');
-  p.hp=100;p.x=p.faction==='Lantern Guild'?-45:p.faction==='Wakekeepers'?45:0;p.z=45;p.inventory={pulse:1};p.weapon='pulse';p.lastMove=now;p.lastFire=now;p.yaw=0;p.defeatedAt=null;event='Recovered';
+  p.hp=100;p.x=p.faction==='Lantern Guild'?-45:p.faction==='Wakekeepers'?45:0;p.z=45;p.inventory={pulse:1};p.weapon='pulse';p.chargeWeapon=null;p.chargeBank={};p.reloadAt=0;p.lastMove=now;p.lastFire=now;p.yaw=0;p.defeatedAt=null;event='Recovered';
+ }else if(cmd.type==='reload'){
+  if(!startReload(p,now))return reject('Charge full or recharging');event='Recharging';
  }else if(cmd.type==='input'){
-  if(!Number.isFinite(cmd.turn)||!Number.isFinite(cmd.drive))return reject('Invalid input');
+  if(!Number.isFinite(cmd.turn)||!Number.isFinite(cmd.drive)|| (cmd.strafe!==undefined&&!Number.isFinite(cmd.strafe)))return reject('Invalid input');
   const dt=Math.min(.25,Math.max(0,(now-p.lastMove)/1000));
   const clamp=v=>Math.max(-1,Math.min(1,v));
   p.yaw=(p.yaw-clamp(cmd.turn)*dt*2.2)%(Math.PI*2);
-  const d=clamp(cmd.drive)*dt*6,x=p.x+Math.sin(p.yaw)*d,z=p.z-Math.cos(p.yaw)*d;
-  if(Math.hypot(x,z)<=WAR_RADIUS&&Math.abs(ground(x,z)-ground(p.x,p.z))<=Math.max(.2,Math.abs(d)*1.2)){p.x=x;p.z=z}
+  const forward=clamp(cmd.drive),strafe=clamp(cmd.strafe||0),mag=Math.max(1,Math.hypot(forward,strafe));
+  const sprint=cmd.sprint===true&&forward>0&&cmd.fire!==true;
+  const speed=sprint?9:6,d=forward/mag*dt*speed,l=strafe/mag*dt*speed;
+  const x=p.x+Math.sin(p.yaw)*d+Math.cos(p.yaw)*l,z=p.z-Math.cos(p.yaw)*d+Math.sin(p.yaw)*l;
+  if(Math.hypot(x,z)<=WAR_RADIUS&&Math.abs(ground(x,z)-ground(p.x,p.z))<=Math.max(.2,Math.hypot(d,l)*1.2)){p.x=x;p.z=z}
   p.lastMove=now;event=cmd.fire===true?(fire(s,p,now)||'Moved'):'Moved';
  }else if(cmd.type==='move'){
   if(!Number.isFinite(cmd.x)||!Number.isFinite(cmd.z))return reject('Invalid coordinates');

@@ -2,10 +2,10 @@ import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {readFile,mkdir,writeFile,rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {seedPatrols,advancePatrols} from './faction-patrols.mjs';
-import {newUniverse,enlist,command,supplyPoint,SUPPLY} from './shared-universe.mjs';
+import {newUniverse,enlist,command,supplyPoint,SUPPLY,weaponState} from './shared-universe.mjs';
 import {FACTIONS,CONTROL} from '../dist/warfront-geography.mjs';
 const hash=t=>createHash('sha256').update(t).digest('hex');
-const allowed=new Set(['input','fire','loot','capture','respawn','supply','equip']);
+const allowed=new Set(['input','fire','loot','capture','respawn','supply','equip','reload']);
 const sessionName='ashen_war_v1';
 const reply=(res,status,data,headers={})=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(data))};
 function browserCookie(origin,token){
@@ -33,7 +33,7 @@ export async function createWarService({dir,clock=Date.now,patrols=false}={}){
    queueBusy=true;serial(async()=>{const next=structuredClone(state);for(const p of Object.values(next.universe.players))if(!p.npc)p.seen=presence.get(p.id)??p.seen??0;seedPatrols(next.universe,now);advancePatrols(next.universe,now);await commit(next)}).catch(e=>console.error('Faction tick:',e.message)).finally(()=>{queueBusy=false});
   },250);timer.unref();
  }
- function snapshot(id){const u=state.universe,now=clock(),p=u.players[id];return {revision:u.revision,serverTime:now,self:{...p},players:Object.values(u.players).filter(q=>q.id!==id&&q.body===p.body&&now-(presence.get(q.id)??q.seen??0)<=30000&&Math.hypot(q.x-p.x,q.z-p.z)<180).map(({id,faction,x,z,hp,yaw,score,npc})=>({id,faction,x,z,hp,yaw,score,npc:!!npc})),loot:Object.values(u.loot).filter(l=>l.body===p.body&&Math.hypot(l.x-p.x,l.z-p.z)<180),territory:u.territory,control:CONTROL,supply:{available:!!supplyPoint(u,p,now),prices:SUPPLY}}}
+ function snapshot(id){const u=state.universe,now=clock(),p=u.players[id];return {revision:u.revision,serverTime:now,self:{...p,...weaponState(p,now)},players:Object.values(u.players).filter(q=>q.id!==id&&q.body===p.body&&now-(presence.get(q.id)??q.seen??0)<=30000&&Math.hypot(q.x-p.x,q.z-p.z)<180).map(({id,faction,x,z,hp,yaw,score,npc})=>({id,faction,x,z,hp,yaw,score,npc:!!npc})),loot:Object.values(u.loot).filter(l=>l.body===p.body&&Math.hypot(l.x-p.x,l.z-p.z)<180),territory:u.territory,control:CONTROL,supply:{available:!!supplyPoint(u,p,now),prices:SUPPLY}}}
  return async (req,res)=>{
   const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith('/api/war/'))return false;
   try{
