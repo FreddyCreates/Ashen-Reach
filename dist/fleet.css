@@ -1,0 +1,101 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #f2ebd9;
+  background: #081319 url(art/dust-lane.webp) center/cover fixed;
+  font: 16px/1.45 system-ui;
+}
+main {
+  max-width: 1060px;
+  min-height: 100vh;
+  margin: auto;
+  padding: clamp(12px, 3vw, 36px);
+  background: #061018ed;
+}
+header,
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid #405051;
+}
+header a {
+  letter-spacing: 0.17em;
+  color: #efc181;
+  font-weight: bold;
+}
+header span,
+small {
+  color: #a2bbb8;
+}
+h1 {
+  font: clamp(44px, 8vw, 92px) / 1 Georgia;
+  margin: 0.65em 0 0.2em;
+}
+#lobby {
+  padding: 1rem;
+  min-height: 58vh;
+  background:
+    linear-gradient(90deg, #081319 15%, #081319be),
+    url(art/hero-0.webp) right center/contain no-repeat;
+}
+p {
+  max-width: 64ch;
+}
+label {
+  display: inline-grid;
+  gap: 4px;
+  margin: 10px 8px 14px 0;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  background: #193037;
+  border: 1px solid #527176;
+  border-radius: 5px;
+  padding: 10px;
+}
+button {
+  cursor: pointer;
+  margin: 3px;
+  min-height: 44px;
+}
+button:hover,
+button:focus-visible {
+  background: #315257;
+}
+#create,
+#start {
+  background: #ebbd7e;
+  color: #191a17;
+}
+canvas {
+  width: 100%;
+  display: block;
+  background: #05101c;
+}
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+}
+#controls button {
+  touch-action: none;
+  user-select: none;
+  flex: 1;
+}
+output {
+  color: #ffcd90;
+}
+#roster {
+  margin: 12px 0;
+  color: #bbd5d4;
+}
+[hidden] {
+  display: none !important;
+}

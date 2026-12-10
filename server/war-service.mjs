@@ -1,6 +1,7 @@
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {readFile,mkdir,writeFile,rename} from 'node:fs/promises';
 import {join} from 'node:path';
+import {seedPatrols,advancePatrols} from './faction-patrols.mjs';
 import {newUniverse,enlist,command} from './shared-universe.mjs';
 import {FACTIONS,CONTROL} from '../dist/warfront-geography.mjs';
 const hash=t=>createHash('sha256').update(t).digest('hex');
@@ -19,14 +20,20 @@ function cookieToken(req){
  return cookies.length===1?new RegExp('^'+sessionName+'=([a-f0-9]{64})$').exec(cookies[0])?.[1]:undefined;
 }
 async function body(req){let raw='',size=0;for await(const chunk of req){size+=chunk.length;if(size>4096)throw Error('Request too large');raw+=chunk}return JSON.parse(raw||'{}')}
-export async function createWarService({dir,clock=Date.now}={}){
+export async function createWarService({dir,clock=Date.now,patrols=false}={}){
  if(dir)await mkdir(dir,{recursive:true});
  const file=dir&&join(dir,'warfront.json');let state={universe:newUniverse(),sessions:{}};
  if(file){try{state=JSON.parse(await readFile(file,'utf8'));if(state.universe?.schema!==1||!state.sessions)throw Error('Invalid war save')}catch(e){if(e.code!=='ENOENT')throw e}}
- let queue=Promise.resolve();const rates=new Map(),presence=new Map();
+ let queueBusy=false;let queue=Promise.resolve();const rates=new Map(),presence=new Map();
  const serial=fn=>{const task=queue.then(fn);queue=task.catch(()=>{});return task};
  async function commit(next){if(file){await writeFile(file+'.tmp',JSON.stringify(next),{mode:0o600});await rename(file+'.tmp',file)}state=next}
- function snapshot(id){const u=state.universe,now=clock(),p=u.players[id];return {revision:u.revision,serverTime:now,self:{...p},players:Object.values(u.players).filter(q=>q.id!==id&&q.body===p.body&&now-(presence.get(q.id)??q.seen??0)<=30000&&Math.hypot(q.x-p.x,q.z-p.z)<180).map(({id,faction,x,z,hp,yaw,score})=>({id,faction,x,z,hp,yaw,score})),loot:Object.values(u.loot).filter(l=>l.body===p.body&&Math.hypot(l.x-p.x,l.z-p.z)<180),territory:u.territory,control:CONTROL}}
+ if(patrols){
+  const timer=setInterval(()=>{
+   const now=clock();if(![...presence.values()].some(t=>now-t<30000)||queueBusy)return;
+   queueBusy=true;serial(async()=>{const next=structuredClone(state);for(const p of Object.values(next.universe.players))if(!p.npc)p.seen=presence.get(p.id)??p.seen??0;seedPatrols(next.universe,now);advancePatrols(next.universe,now);await commit(next)}).catch(e=>console.error('Faction tick:',e.message)).finally(()=>{queueBusy=false});
+  },250);timer.unref();
+ }
+ function snapshot(id){const u=state.universe,now=clock(),p=u.players[id];return {revision:u.revision,serverTime:now,self:{...p},players:Object.values(u.players).filter(q=>q.id!==id&&q.body===p.body&&now-(presence.get(q.id)??q.seen??0)<=30000&&Math.hypot(q.x-p.x,q.z-p.z)<180).map(({id,faction,x,z,hp,yaw,score,npc})=>({id,faction,x,z,hp,yaw,score,npc:!!npc})),loot:Object.values(u.loot).filter(l=>l.body===p.body&&Math.hypot(l.x-p.x,l.z-p.z)<180),territory:u.territory,control:CONTROL}}
  return async (req,res)=>{
   const url=new URL(req.url,'http://localhost');if(!url.pathname.startsWith('/api/war/'))return false;
   try{
