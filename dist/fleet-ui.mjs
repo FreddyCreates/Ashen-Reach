@@ -1,0 +1,279 @@
+const $ = (id) => document.getElementById(id),
+  canvas = document.querySelector('canvas'),
+  ctx = canvas.getContext('2d');
+const pressedSincePoll = new Set();
+function press(key) {
+  keys.add(key);
+  pressedSincePoll.add(key);
+}
+const keys = new Set(),
+  colors = ['#70e6e1', '#ff996d'],
+  factions = ['Lantern', 'Ember'];
+const images = [0, 1, 2].map((i) => {
+  const im = new Image();
+  im.src = 'art/flight-' + i + '.webp';
+  return im;
+});
+const planet = new Image();
+planet.src = 'art/disc-3.webp';
+let seat,
+  game,
+  host,
+  timer,
+  busy = false;
+async function api(action, values = {}, credential = seat) {
+  const q = new URLSearchParams({
+    action,
+    room: credential?.code || '',
+    ...values
+  });
+  const response = await fetch('api/fleet?' + q, {
+    method: 'POST',
+    headers: credential ? { Authorization: 'Bearer ' + credential.token } : {},
+    cache: 'no-store'
+  });
+  const data = await response.json().catch(() => {
+    throw Error(
+      'Fleet battles require the Ashen Reach server. See INSTALL.md in the download.'
+    );
+  });
+  if (!response.ok) throw Error(data.error);
+  return data;
+}
+function fail(error) {
+  $('notice').textContent = error.message;
+}
+async function browse() {
+  const res = await fetch('api/fleet', { cache: 'no-store' });
+  if (!res.ok || !res.headers.get('content-type')?.includes('application/json'))
+    throw Error(
+      'Fleet battles require the Ashen Reach Node server. See INSTALL.md in the download.'
+    );
+  const rooms = await res.json();
+  $('rooms').replaceChildren();
+  for (const r of rooms) {
+    const btn = document.createElement('button');
+    btn.textContent =
+      'Join ' + r.code + ' · ' + r.seats + '/6 pilots · ' + r.stage;
+    btn.disabled = r.seats >= 6;
+    btn.onclick = () => join(r.code).catch(fail);
+    $('rooms').append(btn);
+  }
+  if (!rooms.length)
+    $('rooms').textContent =
+      'No open rooms. Host a battle to fly with AI wingmates.';
+}
+async function join(code) {
+  if (busy || seat) return;
+  busy = true;
+  try {
+    seat = await api(
+      code ? 'join' : 'create',
+      {
+        room: code || '',
+        name: $('name').value,
+        hull: $('hull').selectedIndex
+      },
+      null
+    );
+    sessionStorage.setItem('fleet-seat', JSON.stringify(seat));
+    activate();
+  } finally {
+    busy = false;
+  }
+}
+function activate() {
+  $('lobby').hidden = true;
+  $('match').hidden = false;
+  $('notice').textContent = '';
+  $('connection').textContent = 'Room ' + seat.code;
+  timer = setInterval(poll, 100);
+}
+function reset() {
+  clearInterval(timer);
+  seat = null;
+  game = null;
+  keys.clear();
+  pressedSincePoll.clear();
+  sessionStorage.removeItem('fleet-seat');
+  $('match').hidden = true;
+  $('lobby').hidden = false;
+  $('connection').textContent = 'Fleet command';
+  browse().catch(fail);
+}
+async function poll() {
+  if (busy || !seat) return;
+  busy = true;
+  try {
+    const active = new Set([...keys, ...pressedSincePoll]);
+    pressedSincePoll.clear();
+    const x =
+      Number(active.has('d') || active.has('arrowright')) -
+      Number(active.has('a') || active.has('arrowleft'));
+    const y =
+      Number(active.has('s') || active.has('arrowdown')) -
+      Number(active.has('w') || active.has('arrowup'));
+    const currentSeat = seat;
+    const r = await api('input', {
+      x,
+      y,
+      fire: +active.has(' '),
+      burst: +active.has('e')
+    });
+    if (seat !== currentSeat) return;
+    game = r.game;
+    host = r.host;
+    render();
+  } catch (e) {
+    if (/closed|expired/.test(e.message)) reset();
+    fail(e);
+  } finally {
+    busy = false;
+  }
+}
+function render() {
+  const g = game,
+    me = g.ships[seat.id],
+    live = g.stage === 'battle';
+  $('score').textContent =
+    factions[0] +
+    ' ' +
+    g.score[0].toFixed(2) +
+    '  /  ' +
+    g.score[1].toFixed(2) +
+    ' ' +
+    factions[1];
+  $('clock').textContent = Math.ceil(g.time) + ' s';
+  $('controls').hidden = !live;
+  $('start').hidden = live || host !== seat.id;
+  $('start').textContent = g.stage === 'finished' ? 'Rematch' : 'Launch battle';
+  const winner =
+    g.score[0] === g.score[1]
+      ? 'Draw'
+      : factions[Number(g.score[1] > g.score[0])] + ' fleet wins';
+  $('status').textContent =
+    g.stage === 'lobby'
+      ? 'Ready room · ' +
+        (host === seat.id ? 'Launch when ready.' : 'Waiting for host.')
+      : g.stage === 'finished'
+        ? winner
+        : me.hp <= 0
+          ? 'Reforming in ' + Math.ceil(me.respawn) + 's'
+          : factions[me.team] +
+            ' fleet · Hull ' +
+            me.hp +
+            ' · Spirit ' +
+            (me.spirit > 0 ? Math.ceil(me.spirit) + 's' : 'ready') +
+            ' · ' +
+            me.kills +
+            ' kills';
+  if (live) {
+    const hullNames = ['Peregrine', 'Bastion', 'Vesper'];
+    $('status').textContent += ' · ' + hullNames[me.hull];
+    if (me.nextHull != null && me.nextHull !== me.hull)
+      $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
+  }
+  $('roster').textContent = g.ships
+    .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : ''))
+    .join('   /   ');
+  ctx.fillStyle = '#06111b';
+  ctx.fillRect(0, 0, 960, 540);
+  if (planet.complete && planet.naturalWidth) {
+    ctx.globalAlpha = 0.45;
+    ctx.drawImage(planet, 650, -180, 500, 500);
+    ctx.globalAlpha = 1;
+  }
+  for (let i = 1; i < 90; i++) {
+    ctx.fillStyle = '#9bb8c0';
+    ctx.fillRect((i * 727) % 960, (i * i * 53) % 540, 2, 2);
+  }
+  ctx.beginPath();
+  ctx.arc(g.relay.x, g.relay.y, 90, 0, Math.PI * 2);
+  ctx.strokeStyle = g.control < 0 ? '#dfc594' : colors[g.control];
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.font = '15px system-ui';
+  ctx.fillText('RELAY', g.relay.x - 23, g.relay.y + 5);
+  for (const s of g.ships) {
+    if (s.hp <= 0) continue;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle + Math.PI / 2);
+    const im = images[s.hull];
+    if (im.complete && im.naturalWidth) ctx.drawImage(im, -25, -25, 50, 50);
+    ctx.restore();
+    ctx.fillStyle = colors[s.team];
+    ctx.fillRect(s.x - 15, s.y + 20, (30 * s.hp) / [90, 150, 105][s.hull], 3);
+    ctx.textAlign = 'center';
+    ctx.fillText(s.id === me.id ? 'YOU' : s.name, s.x, s.y - 24);
+    ctx.textAlign = 'left';
+  }
+  for (const b of g.shots) {
+    ctx.strokeStyle = colors[g.ships[b.owner].team];
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - b.dx * 0.027, b.y - b.dy * 0.027);
+    ctx.stroke();
+  }
+}
+$('create').onclick = () => join().catch(fail);
+$('refresh').onclick = () => browse().catch(fail);
+$('start').onclick = () => api('start').catch(fail);
+$('leave').onclick = () => api('leave').then(reset).catch(fail);
+$('invite').onclick = async () => {
+  const u = new URL(location.href);
+  u.search = '?room=' + seat.code;
+  try {
+    await navigator.clipboard.writeText(u.href);
+    $('notice').textContent = 'Invite copied';
+  } catch {
+    $('notice').textContent = u.href;
+  }
+};
+for (const b of document.querySelectorAll('[data-key]')) {
+  b.onpointerdown = (e) => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    press(b.dataset.key);
+  };
+  b.onlostpointercapture = () => keys.delete(b.dataset.key);
+}
+onkeydown = (e) => {
+  if (
+    game?.stage === 'battle' &&
+    [
+      'a',
+      'w',
+      's',
+      'd',
+      'e',
+      ' ',
+      'arrowup',
+      'arrowdown',
+      'arrowleft',
+      'arrowright'
+    ].includes(e.key.toLowerCase())
+  ) {
+    e.preventDefault();
+    press(e.key.toLowerCase());
+  }
+};
+onkeyup = (e) => keys.delete(e.key.toLowerCase());
+onblur = () => {
+  keys.clear();
+  pressedSincePoll.clear();
+};
+const invite = new URLSearchParams(location.search).get('room');
+try {
+  seat = JSON.parse(sessionStorage.getItem('fleet-seat'));
+} catch {}
+if (seat && (!invite || invite === seat.code)) activate();
+else {
+  seat = null;
+  browse().catch(fail);
+  if (invite) {
+    $('create').textContent = 'Join invited battle';
+    $('create').onclick = () => join(invite).catch(fail);
+  }
+}

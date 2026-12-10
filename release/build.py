@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from portable import compile_page
 
 ROOT = Path(__file__).resolve().parents[1]
-INCLUDE = ["dist", "server", "tools", "test", "release", ".github", ".gitignore", "package.json", "README.md", "INSTALL.md", "GAME-PLAN.md", "DEVELOPMENT.md"]
+INCLUDE = ["Dockerfile", "dist", "server", "tools", "test", "release", ".github", ".gitignore", "package.json", "README.md", "INSTALL.md", "GAME-PLAN.md", "DEVELOPMENT.md"]
 
 
 def build(output):
