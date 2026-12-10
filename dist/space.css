@@ -98,8 +98,16 @@ nav>*{pointer-events:auto}
 
 [hidden]{display:none!important}
 body:has(.fleet-selector:not([hidden])) #cockpit-hud,aside:empty{display:none}
-@media(pointer:fine){#stick{visibility:hidden}nav{bottom:5%}}
-@media(any-pointer:coarse){footer{display:none}}
+#heading:focus-visible{outline:2px solid #ffd798;outline-offset:4px}
+#controls:focus-visible{outline:2px solid #ffd798;outline-offset:5px}
+#help:empty{display:none}
+@media not (any-pointer:coarse){#stick{visibility:hidden}}
+@media(pointer:fine){nav{bottom:max(42px,env(safe-area-inset-bottom))}}
+@media(any-pointer:coarse){#help{display:none}}
+@media(any-pointer:coarse) and (any-pointer:fine){
+ nav{bottom:calc(54px + env(safe-area-inset-bottom))}
+ #help:not(:empty){display:block;bottom:max(7px,env(safe-area-inset-bottom));padding-inline:10px}
+}
 
 /* Tactical Cockpit HUD */
 #cockpit-hud{
@@ -284,3 +292,11 @@ body:has(#war-crosshair:not([hidden])) #war-crosshair{display:block;position:fix
   animation:gate-transit .72s ease-in-out both}
 @keyframes gate-transit{0%{opacity:0;transform:scale(.66)}28%{opacity:.92}100%{opacity:0;transform:scale(1.8)}}
 @media(prefers-reduced-motion:reduce){.gate-veil{display:none}}
+
+/* First-dispatch buttons stay readable and reachable on phones. */
+.first-dispatch-intro {font-size: 1rem;line-height:1.45;color:#daf3f4;margin:.6rem 0 .2rem}
+#choices .primary-dispatch {display:block;width:100%;min-height:46px;background:#eac576;color:#19222a;border-color:#f4d999;font-weight:750;text-align:center}
+#choices .primary-dispatch:hover,#choices .primary-dispatch:focus-visible {background:#ffe6a5;color:#111d25}
+.dispatch-board #choices button {min-height:44px}
+.dispatch-board #choices button:first-of-type {border-color:#efca79;color:#fce4ad}
+@media(max-width:600px){.dispatch-board .convoy-route{grid-template-columns:repeat(2,minmax(0,1fr))}}
