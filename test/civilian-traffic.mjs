@@ -13,6 +13,34 @@ function sumStock(s){
     s.pilots.reduce((sum,p)=>sum+(p.position.cargo?.units??0),0);
 }
 
+test('Second Dawn resumes a loaded Morrow–Hearth leg and exclusively occupies F-01 on delivery',()=>{
+  const state=newTraffic(0);
+  const origin=state.markets[0].stock.ore;
+  advanceTraffic(state,1);
+  const departing=trafficView(state).pilots[0];
+  assert.equal(departing.ship,'Second Dawn');
+  assert.equal(departing.position.to,1);
+  assert.equal(departing.manifestId,'iren-voss/1');
+  assert.equal(state.markets[0].stock.ore,origin-departing.position.cargo.units);
+  advanceTraffic(state,3);
+  const resumed=JSON.parse(JSON.stringify(state));
+  assert.ok(validTraffic(resumed));
+  assert.equal(trafficView(resumed).pilots[0].manifestId,departing.manifestId);
+  const receiving=resumed.markets[1].stock.ore;
+  advanceTraffic(resumed,departing.position.arrivalTick);
+  const arrived=trafficView(resumed).pilots.filter(p=>p.berth==='Hearth F-01');
+  assert.deepEqual(arrived.map(p=>p.id),['iren-voss']);
+  assert.equal(resumed.markets[1].stock.ore,receiving+departing.position.cargo.units);
+  const landed=structuredClone(resumed);
+  advanceTraffic(resumed,departing.position.arrivalTick);
+  assert.deepEqual(resumed,landed);
+  advanceTraffic(resumed,resumed.tick+1);
+  const returning=trafficView(resumed).pilots[0];
+  assert.equal(returning.position.to,0);
+  assert.equal(returning.berth,null);
+  assert.equal(returning.position.cargo,null);
+});
+
 test('named agents autonomously haul real stock, survey and patrol without minting duplicate cargo',()=>{
   const state=newTraffic(12),total=sumStock(state);
   const startingPilots=trafficView(state).pilots.map(p=>p.id);

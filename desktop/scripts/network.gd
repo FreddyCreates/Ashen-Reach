@@ -56,10 +56,8 @@ func tick(turn: float, drive: float, fire: bool) -> void:
  var cmd = queued
  queued = {}
  if cmd.is_empty() and int(snapshot.self.hp)>0:
-  if fire:
-   cmd = {"type":"fire"}
-  elif absf(turn)>0.001 or absf(drive)>0.001:
-   cmd = {"type":"input","turn":turn,"drive":drive}
+  if fire or absf(turn)>0.001 or absf(drive)>0.001:
+   cmd = {"type":"input","turn":turn,"drive":drive,"fire":fire}
  if cmd.is_empty():
   send("state")
  else:

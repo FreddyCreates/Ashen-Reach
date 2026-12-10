@@ -9,6 +9,17 @@ export function enlist(s,id,faction){
  s.players[id]={id,faction,body:0,x:0,z:0,hp:100,inventory:{pulse:1,salvage:3},weapon:'pulse',lastFire:0,lastMove:0,seq:0,defeatedAt:null,yaw:0,score:0,seen:0};s.revision++;return true;
 }
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+function fire(s,p,now){
+  const w=weapons[p.weapon];if(!w||!own(p.inventory,p.weapon)||now-p.lastFire<w.cooldown)return null;
+  p.lastFire=now;let target=null,best=Infinity;
+  for(const q of Object.values(s.players)){
+   if(q===p||q.hp<=0||q.body!==p.body||q.faction===p.faction||now-(q.seen||0)>30000)continue;
+   const d=range(p,q),dot=d>0?((q.x-p.x)*Math.sin(p.yaw)-(q.z-p.z)*Math.cos(p.yaw))/d:1;
+   if(d<=w.range&&d<best&&dot>=.965&&hasLine(p,q)){target=q;best=d}
+  }
+  let event='Miss';if(target){target.hp=Math.max(0,target.hp-w.damage);event='Hit';if(!target.hp){target.defeatedAt=now;const lootId=randomUUID();s.loot[lootId]={id:lootId,body:target.body,x:target.x,z:target.z,items:{...target.inventory},owner:target.id};target.inventory={};p.score=(p.score||0)+1;event='Defeated'}}
+ return event;
+}
 export function command(s,id,cmd,now=Date.now()){
  const p=typeof id==='string'&&own(s.players,id)?s.players[id]:null;
  if(!p||!Number.isSafeInteger(cmd?.seq)||cmd.seq!==p.seq+1)return {ok:false,error:'Invalid sequence or player'};
@@ -26,21 +37,14 @@ export function command(s,id,cmd,now=Date.now()){
   p.yaw=(p.yaw-clamp(cmd.turn)*dt*2.2)%(Math.PI*2);
   const d=clamp(cmd.drive)*dt*6,x=p.x+Math.sin(p.yaw)*d,z=p.z-Math.cos(p.yaw)*d;
   if(Math.hypot(x,z)<=WAR_RADIUS&&Math.abs(ground(x,z)-ground(p.x,p.z))<=Math.max(.2,Math.abs(d)*1.2)){p.x=x;p.z=z}
-  p.lastMove=now;event='Moved';
+  p.lastMove=now;event=cmd.fire===true?(fire(s,p,now)||'Moved'):'Moved';
  }else if(cmd.type==='move'){
   if(!Number.isFinite(cmd.x)||!Number.isFinite(cmd.z))return reject('Invalid coordinates');
   const dt=Math.min(1,Math.max(0,(now-p.lastMove)/1000));
   if(range(p,cmd)>6*dt+.05||Math.abs(cmd.x)>100000||Math.abs(cmd.z)>100000)return reject('Movement outside envelope');
   p.x=cmd.x;p.z=cmd.z;p.lastMove=now;event='Moved';
  }else if(cmd.type==='fire'){
-  const w=weapons[p.weapon];if(!w||!own(p.inventory,p.weapon)||now-p.lastFire<w.cooldown)return reject('Weapon cooling');
-  p.lastFire=now;let target=null,best=Infinity;
-  for(const q of Object.values(s.players)){
-   if(q===p||q.hp<=0||q.body!==p.body||q.faction===p.faction||now-(q.seen||0)>30000)continue;
-   const d=range(p,q),dot=d>0?((q.x-p.x)*Math.sin(p.yaw)-(q.z-p.z)*Math.cos(p.yaw))/d:1;
-   if(d<=w.range&&d<best&&dot>=.965&&hasLine(p,q)){target=q;best=d}
-  }
-  event='Miss';if(target){target.hp=Math.max(0,target.hp-w.damage);event='Hit';if(!target.hp){target.defeatedAt=now;const lootId=randomUUID();s.loot[lootId]={id:lootId,body:target.body,x:target.x,z:target.z,items:{...target.inventory},owner:target.id};target.inventory={};p.score=(p.score||0)+1;event='Defeated'}}
+  event=fire(s,p,now);if(!event)return reject('Weapon cooling');
  }else if(cmd.type==='attack'){
   const q=own(s.players,cmd.target)?s.players[cmd.target]:null,w=weapons[p.weapon];
   if(!own(p.inventory,p.weapon)||!w||!q||q===p||q.hp<=0||q.body!==p.body||q.faction===p.faction||range(p,q)>w.range||now-p.lastFire<w.cooldown)return reject('Target or cooldown invalid');
