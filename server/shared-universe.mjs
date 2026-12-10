@@ -9,6 +9,10 @@ export function enlist(s,id,faction){
  s.players[id]={id,faction,body:0,x:0,z:0,hp:100,inventory:{pulse:1,salvage:3},weapon:'pulse',lastFire:0,lastMove:0,seq:0,defeatedAt:null,yaw:0,score:0,seen:0};s.revision++;return true;
 }
 const range=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export const SUPPLY={carbine:5,repair:2};
+export function supplyPoint(s,p,now){
+ return p.body===0?CONTROL.find(c=>s.territory[c.id]===p.faction&&range(c,p)<=8&&!Object.values(s.players).some(q=>q.hp>0&&q.body===p.body&&q.faction!==p.faction&&now-(q.seen||0)<=30000&&range(q,c)<24)):undefined;
+}
 function fire(s,p,now){
   const w=weapons[p.weapon];if(!w||!own(p.inventory,p.weapon)||now-p.lastFire<w.cooldown)return null;
   p.lastFire=now;let target=null,best=Infinity;
@@ -56,6 +60,20 @@ export function command(s,id,cmd,now=Date.now()){
   for(const [k,v] of Object.entries(l.items))if(!Number.isSafeInteger(v)||v<0||!Number.isSafeInteger((p.inventory[k]||0)+v))return reject('Inventory invalid');
   for(const [k,v] of Object.entries(l.items))p.inventory[k]=(p.inventory[k]||0)+v;
   delete s.loot[cmd.id];event='Loot recovered';
+ }else if(cmd.type==='supply'){
+  if(!supplyPoint(s,p,now))return reject('Secure friendly supply point required');
+  const item=cmd.item;
+  if(!own(SUPPLY,item))return reject('Unknown supply');
+  if(item==='carbine'&&own(p.inventory,'carbine'))return reject('Carbine already owned');
+  if(item==='repair'&&p.hp>=100)return reject('Health already full');
+  const cost=SUPPLY[item],salvage=p.inventory.salvage||0;
+  if(!Number.isSafeInteger(salvage)||salvage<cost)return reject('Insufficient salvage');
+  p.inventory.salvage-=cost;
+  if(item==='carbine'){p.inventory.carbine=1;p.weapon='carbine';event='Carbine issued'}
+  else{p.hp=Math.min(100,p.hp+50);event='Health restored'}
+ }else if(cmd.type==='equip'){
+  if(typeof cmd.item!=='string'||!own(weapons,cmd.item)||!own(p.inventory,cmd.item))return reject('Weapon not owned');
+  p.weapon=cmd.item;event='Equipped '+cmd.item;
  }else if(cmd.type==='capture'){
   // Fixed control point; uncontested occupation required.
   const point=CONTROL.find(c=>range(c,p)<=8);
