@@ -58,6 +58,13 @@ function chooseRoute(state,pilot,profile){
   // Keep the first roster within one canonical four-body navigation system.
   const options=laneWorlds(profile.home,state.tick).filter(id=>id!==pilot.position.world);
   if(!options.length)return null;
+  if(profile.id==='iren-voss'){
+    const loading=pilot.position.world===0;
+    const units=loading?Math.min(5,state.markets[0].stock.ore):0;
+    // Wait at the works for production instead of dispatching empty to Hearth.
+    if(loading&&!units)return null;
+    return {to:loading?1:0,cargo:loading?{good:'ore',units}:null,intent:loading?'deliver':'restock'};
+  }
   if(profile.goods){
     const good=profile.goods;
     const here=state.markets[pilot.position.world];
@@ -153,6 +160,11 @@ export function trafficView(state,targetTick=state.tick){
   return {schema:trafficSchema,tick:state.tick, tickAt:epoch+state.tick*trafficInterval, interval:trafficInterval,
     catchingUp:state.tick<targetTick,
     worlds:state.markets.map(m=>({...m,name:worldName(m.world,state.tick)})),
-    pilots:state.pilots.map((p,i)=>({...p,...profiles[i]})),
+    pilots:state.pilots.map((p,i)=>{
+      const pos=p.position;
+      const berth=p.id==='iren-voss'&&pos.phase==='dock'&&pos.world===1?'Hearth F-01':null;
+      const manifestId=pos.phase==='flight'&&pos.cargo?p.id+'/'+pos.departureTick:null;
+      return {...p,...profiles[i],berth,manifestId};
+    }),
     events:state.events.slice(-14)};
 }
