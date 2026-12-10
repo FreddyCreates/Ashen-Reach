@@ -1,3 +1,4 @@
+import {unmanifestedUnits} from './market-manifest.mjs';
 export const resources=['Ferrite','Brine ice','Ammonia','Basalt glass'];
 export const newLedger=()=>({credits:0,rack:0,ore:[0,0,0,0],mined:{}});
 export function capacity(s){return 12+s.rack*8}
@@ -9,5 +10,5 @@ export function extract(ledger,world,site){
  ledger.ore[world%4]+=units;ledger.mined[id]=(ledger.mined[id]||0)+units;
  return 'Recovered '+units+' units of '+resources[world%4]+'.'
 }
-export function sell(s,r,w){const units=s.ore[r],value=units*quote(r,w);s.ore[r]=0;s.credits+=value;return 'Sold '+units+' units for '+value+' trade credits.'}
+export function sell(s,r,w){const units=unmanifestedUnits(s,r),value=units*quote(r,w);s.ore[r]-=units;s.credits+=value;return 'Sold '+units+' units for '+value+' trade credits.'}
 export function upgrade(s){const price=45*(s.rack+1);if(s.rack>=4||s.credits<price)return 'Insufficient trade credits or maximum capacity reached.';s.credits-=price;s.rack++;return 'Cargo rack fitted.'}
