@@ -19,6 +19,14 @@ The next playable milestone is a captain landing at a named berth, watching a ca
 4. Run `npm test`, `python3 release/build.py` and the release smoke check for the generated ZIP. Exercise the path through the user interface. Record the device, browser, inputs, observed outcome, commit, and anything still unverified.
 5. Open or update the PR and link the evidence. Use the GitHub verification workflow to catch packaging regressions. Resolve review feedback on the same branch. Close the issue when its acceptance criteria are demonstrated on the merged build.
 
+## Replaying the mobile freight check (issue #5)
+
+Serve `dist/` locally with `npm start`. Run `node tools/play-mobile-freight.mjs` with `CHROME_BIN` pointing to Chromium and Puppeteer Core 26 available to Node (set `NODE_PATH` to a separate QA installation's `node_modules` if needed). Set `PORT` on both commands to use another port. This optional check uses a fresh browser profile.
+
+To repeat by hand, board the Peregrine and open **Bridge → Hearth harbor → Plot Nacre → Jump to orbit**. Open **Harbor**, use the Hearth Exchange wormhole, and wait for landing clearance. Tap **Extract**, secure gear at N-04, then depart carrying the four brine ice. Hold **Climb** until the HUD reads at least 50 m. Request another N-04 approach, secure gear, enter the mineral exchange, manifest the ice and deliver it. Expect 76 credits, an empty hold and four ice in Hearth receiving.
+
+In the December 3 desktop Chromium 158 touch-emulation run (390 × 844 CSS pixels, DPR 1), every tapped control had a reachable center after scrolling into view. The approach sample contained 911 animation-frame intervals: p50 16.7 ms, p95 33.4 ms and p99 83.3 ms. The sample covers the first assisted descent. Physical iOS/Android input, native scrolling, sustained GPU performance and thermal behavior still need a handset run.
+
 ## In-world agents
 
 A playtest agent and an in-world pilot have different jobs. A playtest agent records an observed trip from the user interface. Astra operates on the current flight simulation with game commands, local resources and persistent crew memory. Only accepted simulator events can change possessions, occupancy, mission rewards or ownership.
