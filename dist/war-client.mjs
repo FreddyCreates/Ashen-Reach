@@ -33,7 +33,7 @@ export class WarClient{
   let cmd=this.pending;this.pending=null;
   if(!cmd&&p.hp>0&&(input.drive||input.turn||input.fire))cmd={type:'input',drive:input.drive||0,turn:input.turn||0,fire:!!input.fire};
   if(cmd?.type==='fire')this.fireAt=now+500;
-  (cmd?this.request('command','POST',{...cmd,seq:p.seq+1}):this.request('state')).then(r=>{this.failure=false;if(cmd&&r.event!=='Moved')this.notice=r.event||'Confirmed';}).catch(e=>{this.notice=e.message;this.failure=!this.snapshot||!['Weapon cooling','Recovery not ready','Territory contested','Outside control point','Loot unavailable','Player unavailable','Command rate limited'].includes(e.message)}).finally(()=>{this.busy=false});
+  (cmd?this.request('command','POST',{...cmd,seq:p.seq+1}):this.request('state')).then(r=>{this.failure=false;if(cmd&&r.event!=='Moved')this.notice=r.event||'Confirmed';}).catch(e=>{this.notice=e.message;this.failure=!this.snapshot||!['Weapon cooling','Recovery not ready','Territory contested','Outside control point','Loot unavailable','Player unavailable','Command rate limited','Secure friendly supply point required','Carbine already owned','Health already full','Insufficient salvage','Weapon not owned'].includes(e.message)}).finally(()=>{this.busy=false});
  }
  close(){this.active=false;this.pending=null}
 }

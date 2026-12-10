@@ -176,7 +176,7 @@ func apply_snapshot(data: Dictionary) -> void:
   menu.hide()
   crosshair.show()
   Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
- hud.text = "%s | HP %d | Kills %d\n%s\nW/S move · A/D or mouse aim · Fire LMB · F loot · C capture · R respawn" % [p.faction,p.hp,p.score,JSON.stringify(p.inventory)]
+ hud.text = "%s | HP %d | Kills %d\n%s\nW/S move · A/D or mouse aim · Fire LMB · F loot · C capture · R respawn · B carbine · H heal · 1/2 equip" % [p.faction,p.hp,p.score,JSON.stringify(p.inventory)]
  var wanted = {}
  for q in data.players:
   if int(q.hp)>0:
@@ -218,6 +218,14 @@ func _unhandled_input(event: InputEvent) -> void:
    net.enqueue("capture")
   elif event.keycode == KEY_R:
    net.enqueue("respawn")
+  elif event.keycode == KEY_B:
+   net.enqueue("supply",{"item":"carbine"})
+  elif event.keycode == KEY_H:
+   net.enqueue("supply",{"item":"repair"})
+  elif event.keycode == KEY_1:
+   net.enqueue("equip",{"item":"pulse"})
+  elif event.keycode == KEY_2:
+   net.enqueue("equip",{"item":"carbine"})
   elif event.keycode == KEY_F:
    var p = net.snapshot.self
    for l in net.snapshot.loot:
