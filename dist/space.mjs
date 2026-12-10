@@ -780,7 +780,7 @@ function update(dt){
  const throttleRatio = Math.abs(z);
  audio.updateEngine(throttleRatio, g.mode==='journey'?(g.journey?.v.length()||0)/10000:0.3, g.mode==='journey'&&g.journey?.cruise);
 
- if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const turn=locked?Math.max(-1,Math.min(1,warMouseTurn)):x/mag;war.step(g.expedition,{turn,drive:-z/mag,strafe:locked?x/mag:0,sprint:keys.has('shift'),fire:keys.has(' ')||keys.has('fire')},performance.now(),dt);warMouseTurn=0;return}
+ if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):x/mag;war.step(g.expedition,{turn,drive:-z/mag,strafe:locked?x/mag:0,sprint:keys.has('shift'),fire:keys.has(' ')||keys.has('fire')},performance.now(),dt);if(sendAim)warMouseTurn-=turn;return}
  if(g.mode==='surface'){stepExpedition(g.expedition,{turn:x/mag,drive:-z/mag},dt,ledger);if(keys.has(' ')||keys.has('fire'))fireGround(g.expedition,ledger);if(g.expedition.hp<=0)boardSurface();return}
  if(g.mode==='journey'){
   const s=g.journey;if(x||isHeld('i')||isHeld('k'))s.aim=false;
@@ -929,7 +929,7 @@ if(neuralBars && neuralBars.children.length === 0){
 }
 
 let warMouseTurn=0;
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&!overlay)warMouseTurn+=e.movementX*.045});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&!overlay)warMouseTurn=Math.max(-4,Math.min(4,warMouseTurn+e.movementX*.045))});
 document.addEventListener('mousedown',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&e.button===0&&!overlay)keys.add('fire')});
 document.addEventListener('mouseup',e=>{if(e.button===0)keys.delete('fire')});
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement){warMouseTurn=0;keys.delete('fire')}});
@@ -1064,7 +1064,7 @@ function frame(now){
     else{showTrajectory(null);render(g,clock)}
   }
   let cross=$('war-crosshair');if(!cross){cross=document.createElement('div');cross.id='war-crosshair';cross.textContent='+';document.body.append(cross)}cross.hidden=!(g.mode==='surface'&&war&&!overlay);
-  if(g.mode==='surface'&&war&&!overlay){const p=war.snapshot.self;cross.textContent=g.expedition.hitFlash?'×':'+';cross.style.color=g.expedition.damageFlash?'#ff7760':'';cross.classList.toggle('confirmed-hit',!!g.expedition.hitFlash);}
+  if(g.mode==='surface'&&war&&!overlay){cross.textContent=g.expedition.hitFlash?'×':'+';cross.style.color=g.expedition.damageFlash?'#ff7760':'';cross.classList.toggle('confirmed-hit',!!g.expedition.hitFlash);}
   updateCockpitHUD();
   const flight=g.mode==='journey'&&!overlay&&!districtOpen?g.journey:null;
   physicalCockpit=false;

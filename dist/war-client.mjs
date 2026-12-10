@@ -26,7 +26,7 @@ export class WarClient{
  step(s,input,now,dt){
   if(!this.active)return;s.clock+=dt;
   if(this.snapshot){const p=this.snapshot.self;s.remote=this.snapshot;s.hp=p.hp;
-   if(s.shotSerial!==undefined&&(p.shotSerial||0)!==s.shotSerial){s.recoil=.14;s.hitFlash=(p.lastShotResult==='Hit'||p.lastShotResult==='Defeated')?.18:0;}
+   if(s.shotSerial!==undefined&&(p.shotSerial||0)!==s.shotSerial){s.recoil=.14;s.hitFlash=(p.lastShotResult==='Hit'||p.lastShotResult==='Defeated') ? .18 : 0;}
    if(s.damageSerial!==undefined&&(p.damageSerial||0)!==s.damageSerial)s.damageFlash=.3;
    s.shotSerial=p.shotSerial||0;s.damageSerial=p.damageSerial||0;
    s.recoil=Math.max(0,(s.recoil||0)-dt);s.hitFlash=Math.max(0,(s.hitFlash||0)-dt);s.damageFlash=Math.max(0,(s.damageFlash||0)-dt);
