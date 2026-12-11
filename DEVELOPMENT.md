@@ -21,7 +21,9 @@ The next playable milestone is a captain landing at a named berth, watching a ca
 
 ## Replaying the mobile freight check (issue #5)
 
-Serve `dist/` locally with `npm start`. Run `node tools/play-mobile-freight.mjs` with `CHROME_BIN` pointing to Chromium and Puppeteer Core 26 available to Node (set `NODE_PATH` to a separate QA installation's `node_modules` if needed). Set `PORT` on both commands to use another port. This optional check uses a fresh browser profile.
+Serve `dist/` locally with `npm start`. Run `node tools/play-mobile-freight.mjs` with `CHROME_BIN` pointing to Chromium and Puppeteer Core 26 available to Node (set `NODE_PATH` to a separate QA installation's `node_modules` if needed). Set `PORT` on both commands to use another port. This optional check uses a fresh browser profile. Set `QA_ORIENTATION=landscape` for an 844 × 390 touch replay. It swipes upward starting on the Warfront button and checks that the Board button is reachable before boarding. The remaining route hit-tests each control after scrolling it into view.
+
+For a handset run, serve the build at a URL reachable from the phone and open `/?freightQA=1` in a fresh browser profile. After the sale, tap **Save freight playtest report** in the exchange. The JSON records frame intervals from the uninterrupted Hearth wormhole descent, the browser and viewport, and the settled manifest, credits, hold and receiving stock. Pausing the descent or hiding the page invalidates that sample. Record the physical device model, orientation and observed input problems alongside the JSON. The game keeps the report in memory until downloaded or the page closes.
 
 To repeat by hand, board the Peregrine and open **Bridge → Hearth harbor → Plot Nacre → Jump to orbit**. Open **Harbor**, use the Hearth Exchange wormhole, and wait for landing clearance. Tap **Extract**, secure gear at N-04, then depart carrying the four brine ice. Hold **Climb** until the HUD reads at least 50 m. Request another N-04 approach, secure gear, enter the mineral exchange, manifest the ice and deliver it. Expect 76 credits, an empty hold and four ice in Hearth receiving.
 

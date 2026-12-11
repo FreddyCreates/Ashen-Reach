@@ -53,6 +53,7 @@ section{
 h1{margin:6px 0 12px;font:normal clamp(34px,5.5vw,68px)/1.05 Georgia,serif;color:#f0f4f2}
 p{color:#b9cbca;margin:10px 0 18px;font-size:15px;line-height:1.55}
 #choices,#actions{display:flex;gap:8px;flex-wrap:wrap}
+#panel button{touch-action:pan-y pinch-zoom}
 #choices button:first-child{border-color:#ceaa79;background:rgba(30,46,58,0.9)}
 
 aside{
