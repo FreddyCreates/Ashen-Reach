@@ -1,3 +1,4 @@
+import {freightPlaytest,downloadFreightReport} from './freight-playtest.mjs';
 import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome} from './convoy-defense.mjs';
 import {dispatchState,loadDispatch} from './first-dispatch.mjs';
 import {commitLedger,LEDGER_KEY} from './ledger-save.mjs';
@@ -369,11 +370,21 @@ function cargoDesk(message=''){
  }
  panel('Outbound cargo', [message,briefing].filter(Boolean).join(' '), [...options,['Bridge',bridge]]);
 }
+const freightQA = new URLSearchParams(location.search).get('freightQA') === '1' ? freightPlaytest() : null;
+let freightReport;
+if(freightQA) document.addEventListener('visibilitychange',()=>{if(document.hidden)freightQA.cancel()});
+function recordFreightSale(id){
+ const delivered=ledger.market?.receipts?.[id];
+ if(!freightQA||!freightQA.approach||delivered?.status!=='settled')return;
+ freightReport={recordedAt:new Date().toISOString(),browser:navigator.userAgent,
+  viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},approach:freightQA.approach,
+  delivery:{...delivered},credits:ledger.credits,hold:[...ledger.ore],receiving:marketInventory(ledger,1)};
+}
 function exchange(message=''){
  const active=activeMarketManifest(ledger),atHearth=hearthDocked(),buttons=[];
  if(sector===1&&atHearth){
   if(active){
-   buttons.push(['Deliver '+active.id+' · '+active.units+' '+resources[active.resource],()=>exchange(transact(draft=>settleMarketManifest(draft,active.id,sector).message))]);
+   buttons.push(['Deliver '+active.id+' · '+active.units+' '+resources[active.resource],()=>exchange(transact(draft=>settleMarketManifest(draft,active.id,sector).message,()=>recordFreightSale(active.id)))]);
    buttons.push(['Cancel '+active.id,()=>exchange(transact(draft=>cancelMarketManifest(draft,active.id).message))])
   }else for(const [i,r] of resources.entries()){
    if(!ledger.ore[i])continue;
@@ -391,6 +402,7 @@ function exchange(message=''){
  }
  if(ledger.campaign.stage==='repeater'&&sector===1)buttons.unshift(['Fit convoy repeater · 4 ferrite',()=>exchange(transact(draft=>fitRepeater(draft,sector)))]);
  if(atHearth&&!active&&dispatchState(ledger)==='complete')buttons.unshift(['First Dispatch receipt · next mission',()=>firstDispatch()]);
+ if(freightReport)buttons.push(['Save freight playtest report',()=>downloadFreightReport(freightReport)]);
  if(ledger.rack<4)buttons.push(['Fit cargo rack · '+45*(ledger.rack+1)+' cr',()=>exchange(transact(draft=>upgrade(draft)))]);
  const stock=marketInventory(ledger,1),manifest=active?' · Loaded '+active.id:'',access=sector===1&&!atHearth?' Land at Hearth N-04 to manifest and deliver cargo.':'';
  panel(g.world.name+' exchange',message+access+' Trade credits '+ledger.credits+' · Hold '+ledger.ore.join(' / ')+' · Capacity '+capacity(ledger)+manifest+' · Hearth receiving '+stock.join(' / '),[...buttons,[atHearth?'Return to berth':'Return to district',atHearth?hearth:freeport],['Bridge',bridge]])
@@ -574,6 +586,7 @@ function gateApproach(j,p,toWarfront){
  if(ledger.harbor){const result=releaseBerth();if(result.status==='rejected')return tell(result.message)}
  crossWormhole(j,p,relief);
  takeHelm();aiHarness.setAutopilot(null);
+ if(!toWarfront&&j.body.id===1){freightQA?.start();freightReport=undefined}
  j.warRally=toWarfront;requestApproach(j,p);audio.warpJump();unpause();
  const veil=document.createElement('div');veil.className='gate-veil';veil.setAttribute('aria-hidden','true');
  document.body.append(veil);veil.addEventListener('animationend',()=>veil.remove(),{once:true});setTimeout(()=>veil.remove(),1000);
@@ -791,7 +804,7 @@ function update(dt){
   }
   if(g.crew.duty==='helm'&&Object.values(manual).some(Boolean)){takeHelm();s.aim=false}
   if(s.harborApproach){
-   if(advanceApproach(s,planetaryBerth(s.body),dt,relief)){tell(s.warRally?'Relay Crown landing envelope reached. Open Warfront.':'N-04 landing envelope reached. Open Harbor to secure landing gear.');s.warRally=false;actions()}
+   if(advanceApproach(s,planetaryBerth(s.body),dt,relief)){if(s.body.id===1)freightQA?.landed();tell(s.warRally?'Relay Crown landing envelope reached. Open Warfront.':'N-04 landing envelope reached. Open Harbor to secure landing gear.');s.warRally=false;actions()}
   }else if(g.crew.duty==='helm'){
    const event=advanceLanding(g.crew,s,dt);
    crewCheckpointAge+=dt;
@@ -1052,6 +1065,7 @@ function updateCockpitHUD(){
 }
 
 function frame(now){
+  freightQA?.frame(now,!document.hidden&&!overlay&&g.mode==='journey'&&g.journey.body.id===1&&g.journey.harborApproach);
   const dt=Math.min(.05,(now-previous)/1000);previous=now;
   update(dt);
   g.canLook=!overlay||g.mode==='hangar';

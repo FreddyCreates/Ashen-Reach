@@ -11,7 +11,10 @@ try {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.setViewport({width:390, height:844, deviceScaleFactor:1, isMobile:true, hasTouch:true});
+  const orientation = process.env.QA_ORIENTATION || 'portrait';
+  assert.ok(['portrait','landscape'].includes(orientation), 'Invalid QA_ORIENTATION');
+  const [width,height] = orientation === 'landscape' ? [844,390] : [390,844];
+  await page.setViewport({width, height, deviceScaleFactor:1, isMobile:true, hasTouch:true});
   await page.goto('http://127.0.0.1:' + (process.env.PORT || '4178'));
   async function target(prefix, selector='button') {
     const handle = await page.waitForFunction((prefix, selector) =>
@@ -33,6 +36,26 @@ try {
   const awaitLanding = () => page.waitForFunction(() =>
     document.querySelector('#feedback').textContent.includes('landing envelope reached'),
     {timeout:240000,polling:100});
+  let hangarScroll = null;
+  if (orientation === 'landscape') {
+    // Start the gesture on the visible mission button, where a pilot's thumb can land.
+    const mission = await page.waitForSelector('.fleet-selector .primary-dispatch');
+    const box = await mission.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.touchscreen.touchStart(x, y);
+    try {
+      for (let distance = 16; distance <= 192; distance += 16)
+        await page.touchscreen.touchMove(x, y - distance);
+    } finally { await page.touchscreen.touchEnd(); }
+    await page.waitForFunction(() => {
+      const button = document.querySelector('.fleet-selector .launch-row button');
+      if (!button) return false;
+      const r = button.getBoundingClientRect();
+      return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) === button;
+    }, {timeout:5000});
+    hangarScroll = await page.$eval('#panel', e => e.scrollTop);
+    assert.ok(hangarScroll > 0, 'Hangar did not scroll');
+  }
   await tap('Board ');
   await tap('Bridge','header button');
   await tap('Hearth harbor'); await tap('Plot Nacre'); await tap('Jump to orbit');
@@ -71,6 +94,6 @@ try {
   assert.match(receipt,/Trade credits 76 · Hold 0 \/ 0 \/ 0 \/ 0/);
   assert.match(receipt,/Hearth receiving 0 \/ 4 \/ 0 \/ 0/);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({browser:await browser.version(),viewport:'390x844 DPR 1',
+  console.log(JSON.stringify({browser:await browser.version(),viewport:width+'x'+height+' DPR 1',hangarScroll,
     samples:samples.length, approachFrameMs:[.5,.95,.99].map(p=>+samples[Math.ceil(p*samples.length)-1].toFixed(1)),receipt}));
 } finally { await browser.close(); }
