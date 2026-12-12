@@ -31,3 +31,21 @@ test('second wave screens a bomber whose lock ends when the bomber is destroyed'
  ships.shift();
  for(let i=0;i<200;i++)assert.equal(maneuverRaiders(convoy,ships,captain,.05,i*.05),null);
 });
+
+test('spirit relay needs a live damaged transport, nearby pilot and ready charge', async () => {
+  const {relaySpirit} = await import('../dist/convoy-defense.mjs');
+  const convoy = launchConvoy();
+  const pilot = {x: 3, z: convoy.z};
+  assert.equal(relaySpirit(convoy,pilot,0).restored,0);
+  convoy.shield = 40;
+  assert.equal(relaySpirit(convoy,{...pilot,x:3.01},0).restored,0);
+  assert.equal(relaySpirit(convoy,pilot,1).restored,0);
+  assert.equal(convoy.shield,40);
+  assert.equal(relaySpirit(convoy,pilot,0).restored,35);
+  assert.equal(convoy.shield,75);
+  assert.equal(relaySpirit(convoy,pilot,0).restored,25);
+  assert.equal(convoy.shield,100);
+  convoy.shield=0;
+  assert.equal(relaySpirit(convoy,pilot,0).restored,0);
+  assert.equal(convoy.shield,0);
+});

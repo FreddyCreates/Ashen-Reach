@@ -52,3 +52,14 @@ export function maneuverRaiders(convoy, enemies, captain, dt, clock) {
   }
   return torpedo;
 }
+
+export function relaySpirit(convoy, captain, cooldown) {
+  if (convoy.shield <= 0) return { restored: 0, message: 'Transport lost.' };
+  if (cooldown > 0) return { restored: 0, message: 'Spirit returns in '+Math.ceil(cooldown)+'s.' };
+  if (convoy.shield >= 100) return { restored: 0, message: 'Mercy Bell shield is full.' };
+  if (Math.hypot(captain.x-convoy.x,captain.z-convoy.z) > 3)
+    return { restored: 0, message: 'Move alongside Mercy Bell to relay spirit power.' };
+  const restored = Math.min(35, 100-convoy.shield);
+  convoy.shield += restored;
+  return { restored, message: 'Spirit relay restored '+restored+' shield to Mercy Bell.' };
+}
