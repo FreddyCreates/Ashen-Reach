@@ -31,3 +31,32 @@ test('second wave screens a bomber whose lock ends when the bomber is destroyed'
  ships.shift();
  for(let i=0;i<200;i++)assert.equal(maneuverRaiders(convoy,ships,captain,.05,i*.05),null);
 });
+
+test('spirit relay needs a live damaged transport, nearby pilot and ready charge', async () => {
+  const {relaySpirit} = await import('../dist/convoy-defense.mjs');
+  const convoy = launchConvoy();
+  const pilot = {x: 3, z: convoy.z};
+  assert.equal(relaySpirit(convoy,pilot,0).restored,0);
+  convoy.shield = 40;
+  assert.equal(relaySpirit(convoy,{...pilot,x:3.01},0).restored,0);
+  assert.equal(relaySpirit(convoy,pilot,1).restored,0);
+  assert.equal(convoy.shield,40);
+  assert.equal(relaySpirit(convoy,pilot,0).restored,35);
+  assert.equal(convoy.shield,75);
+  assert.equal(relaySpirit(convoy,pilot,0).restored,25);
+  assert.equal(convoy.shield,100);
+  convoy.shield=0;
+  assert.equal(relaySpirit(convoy,pilot,0).restored,0);
+  assert.equal(convoy.shield,0);
+});
+
+test('escort guidance matches the transfer boundary and available shield', async () => {
+  const {relayGuidance,relayRadius} = await import('../dist/convoy-defense.mjs');
+  const convoy = launchConvoy(), captain = {x: relayRadius, z: convoy.z};
+  assert.match(relayGuidance(convoy,captain,0),/Shield full/);
+  convoy.shield = 88;
+  assert.equal(relayGuidance(convoy,captain,0),'Relay ready · Restore 12 shield');
+  assert.match(relayGuidance(convoy,captain,0.01),/charging 1s/);
+  captain.x += 0.01;
+  assert.match(relayGuidance(convoy,captain,0),/Close 0.1 units/);
+});

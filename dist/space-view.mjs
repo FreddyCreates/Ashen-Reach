@@ -1,3 +1,4 @@
+import {relayRadius} from './convoy-defense.mjs';
 import {renderSurvey} from './survey-view.mjs';
 import * as T from './three.module.js';
 import {random} from './universe.mjs';
@@ -19,12 +20,16 @@ const deck = new T.Group();
 const fleet = new T.Group();
 const vessel = new T.Group();
 const escort = new T.Group();
+const relayRing = new T.Mesh(new T.RingGeometry(relayRadius-0.04, relayRadius, 64),
+  new T.MeshBasicMaterial({color:0x78e6d1, side:T.DoubleSide, transparent:true, opacity:0.75, depthWrite:false}));
+relayRing.rotation.x = -Math.PI/2;
+relayRing.visible = false;
 const patrol = new T.Group();
 const fire = new T.Group();
 const fxGroup = new T.Group();
 
 scene.add(sky, deck, fleet, fxGroup);
-fleet.add(vessel, patrol, fire, escort);
+fleet.add(vessel, patrol, fire, escort, relayRing);
 
 const fleetAssets = new Map(), detailAssets = new Map(), deckAssets = new Map();
 const assets = new T.TextureLoader(), textures = new Map();
@@ -614,10 +619,11 @@ export function render(g, t) {
     }
   }
 
-  escort.visible = Boolean(g.convoy);
+  escort.visible = relayRing.visible = Boolean(g.convoy);
   if (g.convoy) {
     if (!escort.children.length) escort.add(asset(1).clone());
     escort.position.set(g.convoy.x, 0, g.convoy.z);
+    relayRing.position.set(g.convoy.x, -0.35, g.convoy.z);
     escort.scale.setScalar(0.75);
   }
   patrol.visible = fire.visible = !hangar;

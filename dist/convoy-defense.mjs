@@ -52,3 +52,29 @@ export function maneuverRaiders(convoy, enemies, captain, dt, clock) {
   }
   return torpedo;
 }
+
+export const relayRadius = 3;
+
+function relayGap(convoy, captain) {
+  return Math.max(0, Math.hypot(captain.x-convoy.x, captain.z-convoy.z)-relayRadius);
+}
+
+export function relayGuidance(convoy, captain, cooldown) {
+  const gap = relayGap(convoy, captain);
+  const position = gap > 0 ? 'Close '+(Math.ceil(gap*10)/10).toFixed(1)+' units' : 'In range';
+  if (cooldown > 0) return position+' · Relay charging '+Math.ceil(cooldown)+'s';
+  if (convoy.shield >= 100) return position+' · Shield full';
+  if (gap > 0) return position+' for shield relay';
+  return 'Relay ready · Restore '+Math.min(35,100-convoy.shield)+' shield';
+}
+
+export function relaySpirit(convoy, captain, cooldown) {
+  if (convoy.shield <= 0) return { restored: 0, message: 'Transport lost.' };
+  if (cooldown > 0) return { restored: 0, message: 'Spirit returns in '+Math.ceil(cooldown)+'s.' };
+  if (convoy.shield >= 100) return { restored: 0, message: 'Mercy Bell shield is full.' };
+  if (relayGap(convoy, captain) > 0)
+    return { restored: 0, message: 'Move alongside Mercy Bell to relay spirit power.' };
+  const restored = Math.min(35, 100-convoy.shield);
+  convoy.shield += restored;
+  return { restored, message: 'Spirit relay restored '+restored+' shield to Mercy Bell.' };
+}
