@@ -8,7 +8,7 @@ export function spawn(s) {
   s.hull = s.nextHull ?? s.hull;
   delete s.nextHull;
   s.x = s.team ? 840 : 120;
-  s.y = 155 + 125 * Math.floor(s.id / 2);
+  s.y = 155 + 125 * (Math.floor(s.id / 2) % 3) + 540 * Math.floor(s.id / 6);
   s.hp = hulls[s.hull].hp;
   s.angle = s.team ? Math.PI : 0;
   s.respawn = 0;
@@ -16,33 +16,55 @@ export function spawn(s) {
   s.input = null;
   s.spirit = 0;
 }
-export function match() {
-  const ships = Array.from({ length: 6 }, (_, id) => {
+export const capacity = 2000;
+export function expand(game) {
+  const sector = game.relays.length;
+  game.relays.push({ x: 480, y: 270 + sector * 540, control: -1, charge: 0 });
+  for (let i = 0; i < 6 && game.ships.length < capacity; i++) {
+    const id = game.ships.length;
     const s = {
       id,
       team: id % 2,
       hull: id % 3,
-      name: callsigns[id],
+      name: sector ? callsigns[i] + '-' + sector : callsigns[i],
       bot: true,
       kills: 0
     };
     spawn(s);
-    return s;
-  });
-  return {
-    ships,
+    game.ships.push(s);
+  }
+}
+export function match() {
+  const game = {
+    ships: [],
+    relays: [],
     shots: [],
     score: [0, 0],
     time: 120,
-    relay: { x: 480, y: 270 },
+
     stage: 'lobby',
     control: -1
   };
+  expand(game);
+  game.relay = game.relays[0];
+  return game;
+}
+
+// Each sector borders the next. Query neighboring sectors across the seam.
+export function sectorOf(ship) {
+  return Math.floor(ship.y / 540);
+}
+export function indexBySector(items, count) {
+  const bins = Array.from({length: count}, () => []);
+  for (const item of items) bins[sectorOf(item)]?.push(item);
+  return bins.map((bin, i) => bin.concat(bins[i-1] || [], bins[i+1] || []));
 }
 export function tick(m, dt) {
   if (m.stage !== 'battle') return;
   m.time = Math.max(0, m.time - dt);
-  m.relay.y = [270, 140, 400][Math.min(2, Math.floor((120 - m.time) / 40))];
+  const lanes = indexBySector(m.ships, m.relays.length);
+  const offset = [270, 140, 400][Math.min(2, Math.floor((120 - m.time) / 40))];
+  m.relays.forEach((relay, i) => { relay.y = offset + 540 * i; });
   for (const s of m.ships) {
     if (s.respawn > 0) {
       s.respawn -= dt;
@@ -51,19 +73,27 @@ export function tick(m, dt) {
     }
     const h = hulls[s.hull];
     let { x = 0, y = 0, fire = false, burst = false } = s.input || {};
-    const foes = m.ships.filter((p) => p.team !== s.team && p.hp > 0);
-    const distance = (p) => Math.hypot(s.x - p.x, s.y - p.y);
-    const target = foes.sort((a, b) => distance(a) - distance(b))[0];
+    const sector = sectorOf(s);
+    const relay = m.relays[sector];
+    let target, nearest = 350 ** 2;
+    for (const foe of lanes[sector]) {
+      if (foe.team === s.team || foe.hp <= 0) continue;
+      const d = (s.x - foe.x) ** 2 + (s.y - foe.y) ** 2;
+      if (d < nearest) {
+        target = foe;
+        nearest = d;
+      }
+    }
     if (s.bot) {
       const phase = m.time * 0.75 + s.id;
-      x = (m.relay.x + Math.cos(phase) * 60 - s.x) / 35;
-      y = (m.relay.y + Math.sin(phase) * 60 - s.y) / 35;
+      x = (relay.x + Math.cos(phase) * 60 - s.x) / 35;
+      y = (relay.y + Math.sin(phase) * 60 - s.y) / 35;
       fire = true;
       burst = s.hp < h.hp * 0.45;
     }
     const mag = Math.max(1, Math.hypot(x, y));
     s.x = Math.max(18, Math.min(942, s.x + (x / mag) * h.speed * dt));
-    s.y = Math.max(18, Math.min(522, s.y + (y / mag) * h.speed * dt));
+    s.y = Math.max(18, Math.min(540 * m.relays.length - 18, s.y + (y / mag) * h.speed * dt));
     s.cool -= dt;
     s.spirit = Math.max(0, s.spirit - dt);
     if (target) s.angle = Math.atan2(target.y - s.y, target.x - s.x);
@@ -71,7 +101,7 @@ export function tick(m, dt) {
       s.spirit = 16;
       s.hp = Math.min(h.hp, s.hp + 40);
     }
-    if (target && fire && s.cool <= 0 && distance(target) < 350) {
+    if (target && fire && s.cool <= 0) {
       s.cool = 0.55;
       m.shots.push({
         x: s.x,
@@ -79,6 +109,7 @@ export function tick(m, dt) {
         dx: Math.cos(s.angle) * 410,
         dy: Math.sin(s.angle) * 410,
         life: 0.85,
+        team: s.team,
         owner: s.id,
         damage: h.damage
       });
@@ -88,29 +119,55 @@ export function tick(m, dt) {
     b.x += b.dx * dt;
     b.y += b.dy * dt;
     b.life -= dt;
-    const owner = m.ships[b.owner],
-      hit = m.ships.find(
+    if (b.y < 0 || b.y >= 540 * m.relays.length) return false;
+    const hit = lanes[sectorOf(b)].find(
         (s) =>
           s.hp > 0 &&
-          s.team !== owner.team &&
+          s.team !== b.team &&
           Math.hypot(b.x - s.x, b.y - s.y) < 16
       );
     if (!hit) return b.life > 0;
     hit.hp = Math.max(0, hit.hp - b.damage);
     if (!hit.hp) {
       hit.respawn = 4;
-      owner.kills++;
+      if (b.owner != null) m.ships[b.owner].kills++;
     }
     return false;
   });
-  const present = new Set(
-    m.ships
-      .filter(
-        (s) => s.hp > 0 && Math.hypot(s.x - m.relay.x, s.y - m.relay.y) < 90
-      )
-      .map((s) => s.team)
-  );
-  m.control = present.size === 1 ? [...present][0] : -1;
-  if (m.control >= 0) m.score[m.control] += dt;
+  for (const [i, relay] of m.relays.entries()) {
+    const present = new Set();
+    let closest, distance = Infinity;
+    for (const ship of lanes[i]) {
+      if (ship.hp <= 0) continue;
+      const d = Math.hypot(ship.x - relay.x, ship.y - relay.y);
+      if (d < 90) present.add(ship.team);
+    }
+    const previous = relay.control;
+    relay.control = present.size === 1 ? [...present][0] : -1;
+    if (previous !== relay.control) relay.charge = 0;
+    if (relay.control < 0) {
+      relay.charge = 0;
+      continue;
+    }
+    m.score[relay.control] += dt / m.relays.length;
+    relay.charge += dt;
+    if (relay.charge < 3) continue;
+    for (const ship of lanes[i]) {
+      if (ship.hp <= 0 || ship.team === relay.control || sectorOf(ship) !== i) continue;
+      const d = Math.hypot(ship.x - relay.x, ship.y - relay.y);
+      if (d < distance) {
+        distance = d;
+        closest = ship;
+      }
+    }
+    if (!closest) continue;
+    relay.charge = 0;
+    const team = relay.control;
+    const x = team ? 700 : 260, y = i * 540 + (team ? 485 : 55);
+    const angle = Math.atan2(closest.y - y, closest.x - x);
+    m.shots.push({x, y, team, capital: true, damage: 42, life: 1.6,
+      dx: 610 * Math.cos(angle), dy: 610 * Math.sin(angle)});
+  }
+  m.control = m.relay.control;
   if (m.time === 0 || Math.max(...m.score) >= 30) m.stage = 'finished';
 }

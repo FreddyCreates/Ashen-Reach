@@ -54,7 +54,7 @@ async function browse() {
   for (const r of rooms) {
     const btn = document.createElement('button');
     btn.textContent =
-      'Join ' + r.code + ' · ' + r.seats + '/6 pilots · ' + r.stage;
+      'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage;
     btn.disabled = r.seats >= 6;
     btn.onclick = () => join(r.code).catch(fail);
     $('rooms').append(btn);
@@ -115,8 +115,8 @@ async function poll() {
       Number(active.has('w') || active.has('arrowup'));
     const currentSeat = seat;
     const r = await api('input', {
-      x,
-      y,
+      x: flight ? -y * (seat.id % 2 ? -1 : 1) : x,
+      y: flight ? x * (seat.id % 2 ? -1 : 1) : y,
       fire: +active.has(' '),
       burst: +active.has('e')
     });
@@ -133,7 +133,7 @@ async function poll() {
 }
 function render() {
   const g = game,
-    me = g.ships[seat.id],
+    me = g.ships.find(s => s.id === seat.id),
     live = g.stage === 'battle';
   $('score').textContent =
     factions[0] +
@@ -176,6 +176,16 @@ function render() {
   $('roster').textContent = g.ships
     .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : ''))
     .join('   /   ');
+  $('sector').textContent = 'Sector ' + (g.sector+1) + '/' + g.sectors +
+    ' · ' + g.pilots + ' pilots · ' + (g.control < 0 ? 'Relay open' :
+    factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's');
+  ctx.save();
+  if (flight) {
+    ctx.translate(480,270);
+    ctx.rotate(me.team ? Math.PI/2 : -Math.PI/2);
+    ctx.scale(.56, .56);
+    ctx.translate(-480,-270);
+  }
   ctx.fillStyle = '#06111b';
   ctx.fillRect(0, 0, 960, 540);
   if (planet.complete && planet.naturalWidth) {
@@ -187,6 +197,7 @@ function render() {
     ctx.fillStyle = '#9bb8c0';
     ctx.fillRect((i * 727) % 960, (i * i * 53) % 540, 2, 2);
   }
+  ctx.translate(0, -540*g.sector);
   ctx.beginPath();
   ctx.arc(g.relay.x, g.relay.y, 90, 0, Math.PI * 2);
   ctx.strokeStyle = g.control < 0 ? '#dfc594' : colors[g.control];
@@ -210,13 +221,43 @@ function render() {
     ctx.textAlign = 'left';
   }
   for (const b of g.shots) {
-    ctx.strokeStyle = colors[g.ships[b.owner].team];
+    ctx.strokeStyle = colors[b.team];
     ctx.beginPath();
     ctx.moveTo(b.x, b.y);
     ctx.lineTo(b.x - b.dx * 0.027, b.y - b.dy * 0.027);
     ctx.stroke();
   }
+  ctx.restore();
 }
+let flight = false;
+const screen = $('flight');
+let draw;
+function view(enabled) {
+  flight = enabled;
+  screen.hidden = !enabled;
+  canvas.classList.toggle('radar',enabled);
+  $('switch').textContent = enabled ? 'Tactical map' : 'Flight view';
+  if (game) render();
+}
+$('switch').onclick = () => view(!flight);
+let lastDraw = -Infinity;
+function frame(now) {
+  const interval = game?.stage === 'battle' ? 0 : 250;
+  if (game && flight && now-lastDraw >= interval) {
+    lastDraw = now;
+    draw(game,game.ships.find(s=>s.id===seat.id),now);
+  }
+  requestAnimationFrame(frame);
+}
+if (screen.getContext('webgl2',{antialias:false})) {
+  import('./carrier-view.mjs').then(module=>{
+    draw=module.carrierView(screen);
+    $('switch').hidden=false;
+    view(true);
+    requestAnimationFrame(frame);
+  }).catch(fail);
+}
+screen.addEventListener('webglcontextlost',()=>{view(false);$('switch').hidden=true;});
 $('create').onclick = () => join().catch(fail);
 $('refresh').onclick = () => browse().catch(fail);
 $('start').onclick = () => api('start').catch(fail);

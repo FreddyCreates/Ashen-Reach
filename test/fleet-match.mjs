@@ -26,3 +26,35 @@ test('a queued refit preserves the full death timer and applies once on respawn'
   assert.equal(ship.hp, 105);
   assert.equal(ship.nextHull, undefined);
 });
+
+import { capacity, expand } from '../server/fleet-match.mjs';
+test('one fleet front supports 2000 distinct launch slots and cross-sector combat', () => {
+  const game = match();
+  while (game.ships.length < capacity) expand(game);
+  assert.equal(game.ships.length, 2000);
+  assert.equal(new Set(game.ships.map(s => s.x + ',' + s.y)).size, 2000);
+  game.stage = 'battle';
+  const shooter = game.ships[0], rival = game.ships[7];
+  Object.assign(shooter, {bot:false, x:400, y:530, input:{fire:true,y:1},cool:0});
+  Object.assign(rival, {bot:false, x:400,y:560});
+  tick(game,.05);
+  assert.ok(rival.hp < 150);
+  tick(game,.05);
+  assert.ok(shooter.y > 540);
+  assert.ok(game.ships.every(s => Number.isFinite(s.x + s.y)));
+});
+
+test('contesting the relay interrupts the capital ship charge', () => {
+  const game = match();
+  game.stage = 'battle';
+  for (const ship of game.ships) ship.bot = false;
+  Object.assign(game.ships[0], {x:480,y:270});
+  for(let i=0;i<50;i++) tick(game,.05);
+  game.ships[1].x=480;
+  game.ships[1].y=270;
+  tick(game,.05);
+  assert.equal(game.relay.charge,0);
+  game.ships[1].x=800;
+  for(let i=0;i<61;i++) tick(game,.05);
+  assert.ok(game.shots.some(b => b.capital && b.team === 0));
+});
