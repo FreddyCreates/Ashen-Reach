@@ -76,7 +76,7 @@ export function fleetService() {
       do {
         code = randomBytes(3).toString('hex');
       } while (rooms.has(code));
-      const game = match(Number(q.get('fleetSize')));
+      const game = match(Number(q.get('fleetSize')),q.get('mode'));
       r = { game, tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
@@ -116,7 +116,7 @@ export function fleetService() {
     if (action === 'start' && g.stage !== 'battle') {
       const ships = g.ships;
       r.lastTick = Date.now();
-      const fresh = match(g.sectorSize);
+      const fresh = match(g.sectorSize,g.mode);
       while (fresh.ships.length < ships.length) expand(fresh);
       Object.assign(g, fresh, { ships, stage: 'battle' });
       r.views = null;
@@ -130,6 +130,7 @@ export function fleetService() {
       g.ships[id].input = {
         x: axis('x'),
         y: axis('y'),
+        local:q.get('local')==='1', thrust:axis('thrust'),strafe:axis('strafe'),lift:axis('lift'),yaw:axis('yaw'),pitch:axis('pitch'),roll:axis('roll'),brake:q.get('brake')==='1',
         fire: q.get('fire') === '1',
         burst: q.get('burst') === '1'
       };
@@ -143,12 +144,13 @@ export function fleetService() {
     const relay = g.relays[sector];
     const nearby = (items, limit) => {
       if (items.length <= limit) return items;
-      const distance = item => Math.hypot(item.x - pilot.x, item.y - pilot.y);
+      const distance = item => Math.hypot(item.x - pilot.x, item.y - pilot.y,(item.z??0)-(pilot.z??0));
       return items.slice().sort((a,b) => distance(a) - distance(b)).slice(0, limit);
     };
     const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
     return reply(200, { host, game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
+      mode:g.mode,tickId:g.tickId,capitals:g.capitals.slice(sector*2,sector*2+2),
       sector, sectors: g.relays.length, pilots: r.members.size, fleetSize: g.sectorSize, combatants: g.ships.length,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
       shots: nearby(r.views.shots[sector], 96)

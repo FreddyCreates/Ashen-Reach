@@ -1,3 +1,4 @@
+import {basis} from './flight-dynamics.mjs';
 import * as T from './three.module.js';
 import {shipModel, shipDetailModel} from './fleet-models.mjs';
 
@@ -74,7 +75,8 @@ export function carrierView(canvas) {
   const impacts=Array.from({length:32},()=>{const sprite=new T.Sprite(hitMaterial.clone());sprite.visible=false;scene.add(sprite);return {sprite,born:-Infinity};});
   let effectIndex=0;
   const hit=(position,now,killed)=>{const e=impacts[effectIndex++%impacts.length];e.born=now;e.size=killed?40:15;e.sprite.position.copy(position);e.sprite.visible=true;};
-  const cameraTarget=new T.Vector3(), cameraGoal=new T.Vector3();
+  const cameraTarget=new T.Vector3(), cameraGoal=new T.Vector3(),fw=new T.Vector3(),up=new T.Vector3(),right=new T.Vector3(),rotation=new T.Matrix4();
+  const mapped=(a,sign,out)=>out.set(sign*a[1],a[2],-sign*a[0]);
   let cameraReady=false, lastTime=Infinity;
   const bolts=new T.InstancedMesh(box,new T.MeshBasicMaterial(),96);
   bolts.frustumCulled=false;
@@ -95,6 +97,8 @@ export function carrierView(canvas) {
       bases[team].position.set(horizontal(280+origin),0,depth(team?840:120));
       capitals[team].position.set(horizontal(origin+(team?485:55)),-42,depth(team?700:260));
       capitals[team].rotation.set(.12,team===me.team?0:Math.PI,.21);
+      const c=g.capitals?.find(c=>c.team===team);const obj=capitals[team];
+      if(c){if(obj.userData.sector===g.sector&&Number.isFinite(obj.userData.hp)&&c.hp<obj.userData.hp)hit(obj.position,now,c.hp===0);obj.userData.hp=c.hp;obj.userData.sector=g.sector;obj.visible=c.hp>0;}else{obj.visible=true;delete obj.userData.hp;}
     }
     ring.position.set(horizontal(g.relay.y),-4,0);
     ring.material.color.setHex(g.control<0 ? 0xffdc93 : g.control ? amber : cyan);
@@ -122,9 +126,11 @@ export function carrierView(canvas) {
       obj.visible=s.hp>0;
       obj.userData.ready=true;
       direction.set(...mapBattlePoint(s.x,s.y,g.sector,me.team));
+      if(g.mode==='armada')direction.y=s.z;
       obj.position.lerp(direction,snap?1:k);
       const yaw=(me.team?Math.PI:0)-s.angle;
-      obj.rotation.y+=Math.atan2(Math.sin(yaw-obj.rotation.y),Math.cos(yaw-obj.rotation.y))*(snap?1:k);
+      if(g.mode==='armada'){const b=basis(s.angle,s.pitch,s.roll);mapped(b.forward,sign,fw);mapped(b.up,sign,up);right.crossVectors(fw,up).normalize();rotation.makeBasis(right,up,fw.negate());const q=new T.Quaternion().setFromRotationMatrix(rotation);obj.quaternion.slerp(q,snap?1:k);}
+      else obj.rotation.y+=Math.atan2(Math.sin(yaw-obj.rotation.y),Math.cos(yaw-obj.rotation.y))*(snap?1:k);
     }
     if(lastSector!==g.sector)cameraReady=false;
     lastSector=g.sector;
@@ -134,9 +140,9 @@ export function carrierView(canvas) {
     }
     bolts.count=Math.min(g.shots.length,96);
     g.shots.slice(0,bolts.count).forEach((shot,i)=>{
-      cursor.position.set(horizontal(shot.y),0,depth(shot.x));
+      cursor.position.set(horizontal(shot.y),shot.z??0,depth(shot.x));
       const [vx,,vz]=mapBattleVelocity(shot.dx,shot.dy,me.team);
-      cursor.rotation.y=Math.atan2(vx,vz);
+      direction.set(vx,shot.dz??0,vz).normalize();cursor.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),direction);
       cursor.scale.setScalar(shot.capital?3:1.3);
       cursor.scale.z*=14;
       cursor.updateMatrix();
@@ -149,7 +155,7 @@ export function carrierView(canvas) {
     const pos=ships.get(me.id)?.position;if(!pos)return;
     const width=canvas.clientWidth,height=canvas.clientHeight;
     if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?640:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
-    cameraGoal.set(pos.x,17,pos.z+62);cameraTarget.set(pos.x,5,pos.z-95);
+    if(g.mode==='armada'){const b=basis(me.angle,me.pitch,0);mapped(b.forward,sign,fw);mapped(b.up,sign,up);cameraGoal.copy(pos).addScaledVector(fw,-62).addScaledVector(up,17);cameraTarget.copy(pos).addScaledVector(fw,95);camera.up.copy(up);}else{cameraGoal.set(pos.x,17,pos.z+62);cameraTarget.set(pos.x,5,pos.z-95);camera.up.set(0,1,0);}
     camera.position.lerp(cameraGoal,cameraReady&&lastSector===g.sector?k:1);cameraReady=true;
     camera.lookAt(cameraTarget);
     renderer.render(scene,camera);

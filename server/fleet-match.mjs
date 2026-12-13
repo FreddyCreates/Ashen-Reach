@@ -1,3 +1,5 @@
+import {resetFlight} from '../dist/flight-dynamics.mjs';
+import {capitalPair,tickArmada} from './armada-engine.mjs';
 export const hulls = [
   { name: 'Peregrine', speed: 165, hp: 90, damage: 17 },
   { name: 'Bastion', speed: 110, hp: 150, damage: 23 },
@@ -17,10 +19,12 @@ export function spawn(s) {
   s.cool = 0.4;
   s.input = null;
   s.spirit = 0;
+  resetFlight(s);
 }
 export const capacity = 2000;
 export function expand(game) {
   const sector = game.relays.length;
+  if(game.mode==='armada')game.capitals.push(...capitalPair(sector));
   game.relays.push({ x: 480, y: 270 + sector * 540, control: -1, charge: 0 });
   for (let i = 0; i < game.sectorSize && game.ships.length < capacity; i++) {
     const id = game.ships.length;
@@ -37,8 +41,9 @@ export function expand(game) {
     game.ships.push(s);
   }
 }
-export function match(sectorSize=6) {
+export function match(sectorSize=6,mode='classic') {
   const game = {
+    mode:mode==='armada'?'armada':'classic',capitals:[],tickId:0,
     sectorSize: [6,12,24].includes(sectorSize)?sectorSize:6,
     ships: [],
     relays: [],
@@ -65,6 +70,7 @@ export function indexBySector(items, count) {
 }
 export function tick(m, dt) {
   if (m.stage !== 'battle') return;
+  if(m.mode==='armada')return tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf});
   m.time = Math.max(0, m.time - dt);
   const lanes = indexBySector(m.ships, m.relays.length);
   const offset = [270, 140, 400][Math.min(2, Math.floor((120 - m.time) / 40))];

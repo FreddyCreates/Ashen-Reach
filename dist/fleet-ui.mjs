@@ -73,7 +73,7 @@ async function join(code) {
         room: code || '',
         name: $('name').value,
         hull: $('hull').selectedIndex,
-        fleetSize: $('fleet-size').value
+        fleetSize: $('fleet-size').value, mode:$('flight-mode').value
       },
       null
     );
@@ -120,6 +120,11 @@ async function poll() {
     const r = await api('input', {
       x: flight ? -y * (seat.id % 2 ? -1 : 1) : x,
       y: flight ? x * (seat.id % 2 ? -1 : 1) : y,
+      local:+(game?.mode==='armada'&&flight),thrust:-y,strafe:x,
+      lift:Number(active.has('r'))-Number(active.has('f')),
+      yaw:Number(active.has('l'))-Number(active.has('j')),
+      pitch:Number(active.has('i'))-Number(active.has('k')),
+      roll:Number(active.has('o'))-Number(active.has('u')),brake:+active.has('b'),
       fire: +active.has(' '),
       burst: +active.has('e')
     });
@@ -176,6 +181,9 @@ function render() {
     if (me.nextHull != null && me.nextHull !== me.hull)
       $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
   }
+  $('flight-controls').hidden=!live||g.mode!=='armada';
+  $('capital-status').textContent=g.mode==='armada'?g.capitals.map(c=>factions[c.team]+' capital '+Math.ceil(c.hp)+'/'+c.maxHp).join('  /  '):'';
+  if(live&&g.mode==='armada')$('status').textContent+=' · ALT '+Math.round(me.z)+' m · SPD '+Math.round(Math.hypot(me.vx,me.vy,me.vz))+' m/s';
   $('roster').textContent = g.ships
     .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : ''))
     .join('   /   ');
@@ -209,6 +217,7 @@ function render() {
   ctx.fillStyle = ctx.strokeStyle;
   ctx.font = '15px system-ui';
   ctx.fillText('RELAY', g.relay.x - 23, g.relay.y + 5);
+  for(const c of g.capitals||[]){ctx.strokeStyle=colors[c.team];ctx.globalAlpha=c.hp>0?1:.25;ctx.strokeRect(c.x-22,c.y-36,44,72);ctx.globalAlpha=1;}
   for (const s of g.ships) {
     if (s.hp <= 0) continue;
     ctx.save();
@@ -292,7 +301,7 @@ onkeydown = (e) => {
       'w',
       's',
       'd',
-      'e',
+      'e','r','f','j','l','i','k','u','o','b',
       ' ',
       'arrowup',
       'arrowdown',
