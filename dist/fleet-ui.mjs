@@ -55,7 +55,7 @@ async function browse() {
     const btn = document.createElement('button');
     btn.textContent =
       'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage;
-    btn.disabled = r.seats >= 6;
+    btn.disabled = r.seats >= r.capacity;
     btn.onclick = () => join(r.code).catch(fail);
     $('rooms').append(btn);
   }
@@ -83,6 +83,7 @@ async function join(code) {
   }
 }
 function activate() {
+  document.body.classList.add('in-battle');
   $('lobby').hidden = true;
   $('match').hidden = false;
   $('notice').textContent = '';
@@ -90,6 +91,7 @@ function activate() {
   timer = setInterval(poll, 100);
 }
 function reset() {
+  document.body.classList.remove('in-battle');
   clearInterval(timer);
   seat = null;
   game = null;
@@ -245,7 +247,8 @@ function frame(now) {
   const interval = game?.stage === 'battle' ? 0 : 250;
   if (game && flight && now-lastDraw >= interval) {
     lastDraw = now;
-    draw(game,game.ships.find(s=>s.id===seat.id),now);
+    const me=seat&&game.ships.find(s=>s.id===seat.id);
+    if(me&&draw)draw(game,me,now);
   }
   requestAnimationFrame(frame);
 }
