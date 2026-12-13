@@ -7,8 +7,10 @@ const callsigns = ['Astra', 'Cinder', 'Ibis', 'Wraith', 'Echo', 'Sable'];
 export function spawn(s) {
   s.hull = s.nextHull ?? s.hull;
   delete s.nextHull;
-  s.x = s.team ? 840 : 120;
-  s.y = 155 + 125 * (Math.floor(s.id / 2) % 3) + 540 * Math.floor(s.id / 6);
+  const slot=s.homeSlot ?? s.id%6, home=s.homeSector ?? Math.floor(s.id/6);
+  const row=Math.floor(slot/2), column=Math.floor(row/3);
+  s.x = s.team ? 840+column*25 : 120-column*25;
+  s.y = 155 + 125*(row%3) + 540*home;
   s.hp = hulls[s.hull].hp;
   s.angle = s.team ? Math.PI : 0;
   s.respawn = 0;
@@ -20,13 +22,14 @@ export const capacity = 2000;
 export function expand(game) {
   const sector = game.relays.length;
   game.relays.push({ x: 480, y: 270 + sector * 540, control: -1, charge: 0 });
-  for (let i = 0; i < 6 && game.ships.length < capacity; i++) {
+  for (let i = 0; i < game.sectorSize && game.ships.length < capacity; i++) {
     const id = game.ships.length;
     const s = {
       id,
       team: id % 2,
       hull: id % 3,
-      name: sector ? callsigns[i] + '-' + sector : callsigns[i],
+      homeSector: sector, homeSlot: i,
+      name: sector || i>=6 ? callsigns[i%6] + '-' + sector + '-' + Math.floor(i/6) : callsigns[i],
       bot: true,
       kills: 0
     };
@@ -34,8 +37,9 @@ export function expand(game) {
     game.ships.push(s);
   }
 }
-export function match() {
+export function match(sectorSize=6) {
   const game = {
+    sectorSize: [6,12,24].includes(sectorSize)?sectorSize:6,
     ships: [],
     relays: [],
     shots: [],

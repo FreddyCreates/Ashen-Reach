@@ -58,3 +58,11 @@ test('contesting the relay interrupts the capital ship charge', () => {
   for(let i=0;i<61;i++) tick(game,.05);
   assert.ok(game.shots.some(b => b.capital && b.team === 0));
 });
+
+ test('dense fleet sectors have unique spawn slots and real combat',()=>{
+  const game=match(24);assert.equal(game.ships.length,24);expand(game);
+  assert.equal(game.ships.length,48);assert.equal(new Set(game.ships.map(s=>s.x+','+s.y)).size,48);
+  assert.equal(game.ships.filter(s=>s.homeSector===1).length,24);
+  game.stage='battle';for(let i=0;i<500;i++)tick(game,.05);
+  assert.ok(game.ships.some(s=>s.kills>0));assert.ok(game.ships.every(s=>Number.isFinite(s.x+s.y+s.hp)));
+ });

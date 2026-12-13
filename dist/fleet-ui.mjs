@@ -72,7 +72,8 @@ async function join(code) {
       {
         room: code || '',
         name: $('name').value,
-        hull: $('hull').selectedIndex
+        hull: $('hull').selectedIndex,
+        fleetSize: $('fleet-size').value
       },
       null
     );
@@ -179,7 +180,7 @@ function render() {
     .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : ''))
     .join('   /   ');
   $('sector').textContent = 'Sector ' + (g.sector+1) + '/' + g.sectors +
-    ' · ' + g.pilots + ' pilots · ' + (g.control < 0 ? 'Relay open' :
+    ' · ' + g.pilots + ' human pilots / '+g.combatants+' combatants · ' + (g.control < 0 ? 'Relay open' :
     factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's');
   ctx.save();
   if (flight) {

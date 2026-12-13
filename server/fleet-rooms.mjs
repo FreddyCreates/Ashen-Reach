@@ -76,7 +76,7 @@ export function fleetService() {
       do {
         code = randomBytes(3).toString('hex');
       } while (rooms.has(code));
-      const game = match();
+      const game = match(Number(q.get('fleetSize')));
       r = { game, tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
@@ -116,7 +116,7 @@ export function fleetService() {
     if (action === 'start' && g.stage !== 'battle') {
       const ships = g.ships;
       r.lastTick = Date.now();
-      const fresh = match();
+      const fresh = match(g.sectorSize);
       while (fresh.ships.length < ships.length) expand(fresh);
       Object.assign(g, fresh, { ships, stage: 'battle' });
       r.views = null;
@@ -149,7 +149,7 @@ export function fleetService() {
     const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
     return reply(200, { host, game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
-      sector, sectors: g.relays.length, pilots: r.members.size,
+      sector, sectors: g.relays.length, pilots: r.members.size, fleetSize: g.sectorSize, combatants: g.ships.length,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
       shots: nearby(r.views.shots[sector], 96)
     }});
