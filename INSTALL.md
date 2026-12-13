@@ -39,10 +39,20 @@ To run freight, keep mined ore aboard, plot Nacre from **Bridge → Hearth harbo
 ## Host a Relay War match
 
 Extract the release and run `npm start` in the AshenReach folder. Open
-`http://localhost:4178/`, board a ship, and choose **Bridge → Fleet battles**.
+`http://localhost:4178/`, board a ship, and choose **Bridge → Multiplayer · Carrier war**.
 Choose your hull and callsign, host a room and copy its invite. The host can
-launch with any number of human pilots from one to six. AI pilots fill the
-remaining seats. The same host can launch a rematch after the result.
+launch alone or with other pilots. AI fills vacant positions. Each additional
+group of six opens another sector of the same battle, up to a room limit of
+2,000 seats. This limit is experimental. Local stress tests exceeded the
+100 ms input interval at 2,000 seats. Size hosted sessions by measured latency.
+
+In flight view, hold W to fly off the deck and use A/D to cross sectors.
+The tactical map uses absolute directions. The relay moves every 40 seconds.
+Holding it for three uninterrupted seconds calls supporting fire. Each sector
+contributes an equal share to the fleet score. The first team to reach 30
+points wins, or the highest score after two minutes. Clients receive up to
+48 ships and 96 shots near their sector, including their own ship.
+ The same host can launch a rematch after the result.
 
 For two devices on a LAN, start with `HOST=0.0.0.0 npm start` and visit the
 host computer's LAN address on port 4178 before copying the invitation.

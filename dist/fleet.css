@@ -99,3 +99,16 @@ output {
 [hidden] {
   display: none !important;
 }
+.viewport {position:relative; overflow:hidden}
+.radar {position:absolute; right:1%; top:2%; width:23%; opacity:.87; background:transparent}
+#sector {position:absolute; top:2%; left:1%; font-size:clamp(10px,1.4vw,15px); background:#041021ba; padding:4px 8px}
+#switch {float:right}
+@media (orientation:landscape) and (max-height:560px) {
+  main {padding:0}
+  body:has(#match:not([hidden])) header {display:none}
+  .viewport {width:min(100%, 147vh); margin:auto}
+  #controls {position:fixed; bottom:0; left:0; right:0; z-index:2}
+  #controls button {background:#132937bb}
+  #match {padding-bottom:60px}
+  .bar {padding:3px 8px}
+}

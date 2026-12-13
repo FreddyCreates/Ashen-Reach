@@ -13,8 +13,8 @@
     <section id="lobby">
       <h1>Hold the relay.</h1>
       <p>
-        Two fleets. Three ships each. Hold the orbital beacon uncontested for a
-        total of 30 seconds. When the two-minute clock expires, the leading
+        Two fleets. Six ships per sector. Fly between sectors to reinforce allies. Hold the orbital beacon uncontested for a
+        fleet average of 30 seconds. Hold a relay for three seconds to call capital fire. When the two-minute clock expires, the leading
         fleet wins. Join mid-battle to take over an AI ship in flight. Your chosen hull launches on respawn or rematch.
       </p>
       <label>Callsign <input id="name" maxlength="20" value="Captain" /></label
@@ -34,11 +34,14 @@
     </section>
     <section id="match" hidden>
       <div class="bar"><b id="score"></b><span id="clock"></span></div>
-      <canvas
+      <div class="viewport"><canvas
         width="960"
         height="540"
         aria-label="Orbital relay battlefield"
       ></canvas>
+        <canvas id="flight" width="1280" height="720" hidden aria-label="Carrier flight"></canvas>
+        <span id="sector"></span></div>
+      <button id="switch" hidden>Flight view</button>
       <p id="status" aria-live="polite"></p>
       <div id="controls">
         <button aria-label="Fly left" data-key="a">◀</button
@@ -52,7 +55,7 @@
       ><button id="invite">Copy invite</button
       ><button id="leave">Leave room</button>
       <p>
-        WASD or arrows to fly. Hold Space to fire at the nearest rival in range.
+        WASD or arrows to fly. In flight view, W advances from your deck and A/D strafe. The map uses absolute directions. Hold Space to fire at the nearest rival in range.
         E restores up to 40 hull every 16 seconds.
       </p>
     </section>

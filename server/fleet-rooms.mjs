@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { match, spawn, tick } from './fleet-match.mjs';
+import { capacity, expand, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
 export function fleetService() {
   const rooms = new Map();
   function release(room, id) {
+    room.tokens.delete(room.members.get(id).token);
     room.members.delete(id);
     const s = room.game.ships[id];
     delete s.nextHull;
@@ -21,7 +22,14 @@ export function fleetService() {
         rooms.delete(code);
         continue;
       }
-      tick(r.game, 0.05);
+      if (r.game.stage !== 'battle') continue;
+      // Recover delayed ticks without allowing a stalled room to monopolize the process.
+      r.lastTick = Math.max(now - 250, r.lastTick);
+      while (r.lastTick + 50 <= now) {
+        tick(r.game, 0.05);
+        r.lastTick += 50;
+      }
+      r.views = null;
     }
   }, 50);
   timer.unref();
@@ -47,7 +55,7 @@ export function fleetService() {
         200,
         [...rooms].map(([code, r]) => ({
           code,
-          seats: r.members.size,
+          seats: r.members.size, capacity,
           stage: r.game.stage
         }))
       );
@@ -69,29 +77,34 @@ export function fleetService() {
         code = randomBytes(3).toString('hex');
       } while (rooms.has(code));
       const game = match();
-      r = { game, members: new Map(), names: game.ships.map((s) => s.name) };
+      r = { game, tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
     if (!r) return reply(404, { error: 'Room closed' });
     const g = r.game;
     if (action === 'create' || action === 'join') {
+      if (r.members.size === g.ships.length && r.members.size < capacity) {
+        expand(g);
+        r.names.push(...g.ships.slice(r.names.length).map(ship => ship.name));
+      }
       const s = g.ships.find((s) => s.bot);
       if (!s) return reply(409, { error: 'Room full' });
       const token = randomBytes(24).toString('hex');
+      r.tokens.set(token, s.id);
       r.members.set(s.id, { token, seen: Date.now() });
       s.bot = false;
       s.name = (q.get('name') || 'Captain').trim().slice(0, 20) || 'Captain';
       s.nextHull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
       if (g.stage === 'lobby') spawn(s);
+      r.views = null;
       return reply(200, { code, token, id: s.id });
     }
     if (!['start', 'leave', 'input'].includes(action))
       return reply(400, { error: 'Unknown room command' });
-    const member = [...r.members].find(
-      ([, p]) => 'Bearer ' + p.token === req.headers.authorization
-    );
-    if (!member) return reply(403, { error: 'Seat expired' });
-    const [id, p] = member;
+    const auth = req.headers.authorization;
+    const id = auth?.startsWith('Bearer ') ? r.tokens.get(auth.slice(7)) : undefined;
+    const p = r.members.get(id);
+    if (!p) return reply(403, { error: 'Seat expired' });
     p.seen = Date.now();
     const host = r.members.keys().next().value;
     if (action === 'leave') {
@@ -102,7 +115,11 @@ export function fleetService() {
       return reply(403, { error: 'Only the host can launch' });
     if (action === 'start' && g.stage !== 'battle') {
       const ships = g.ships;
-      Object.assign(g, match(), { ships, stage: 'battle' });
+      r.lastTick = Date.now();
+      const fresh = match();
+      while (fresh.ships.length < ships.length) expand(fresh);
+      Object.assign(g, fresh, { ships, stage: 'battle' });
+      r.views = null;
       for (const s of ships) {
         spawn(s);
         s.kills = 0;
@@ -117,6 +134,24 @@ export function fleetService() {
         burst: q.get('burst') === '1'
       };
     }
-    return reply(200, { game: g, host });
+    // Share neighborhood indexes for all pilots polling the same simulation tick.
+    r.views ??= {
+      ships: indexBySector(g.ships, g.relays.length),
+      shots: indexBySector(g.shots, g.relays.length)
+    };
+    const pilot = g.ships[id], sector = sectorOf(pilot);
+    const relay = g.relays[sector];
+    const nearby = (items, limit) => {
+      if (items.length <= limit) return items;
+      const distance = item => Math.hypot(item.x - pilot.x, item.y - pilot.y);
+      return items.slice().sort((a,b) => distance(a) - distance(b)).slice(0, limit);
+    };
+    const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
+    return reply(200, { host, game: {
+      stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
+      sector, sectors: g.relays.length, pilots: r.members.size,
+      ships: [...ships, pilot].sort((a,b) => a.id - b.id),
+      shots: nearby(r.views.shots[sector], 96)
+    }});
   };
 }
