@@ -91,7 +91,7 @@ export function carrierView(canvas) {
   return function draw(g,me,now) {
     const k=1-Math.exp(-Math.min(200,now-previous)/62);
     previous=now;
-    if(g.time>lastTime+1){for(const obj of ships.values())delete obj.userData.hp;for(const e of impacts)e.born=-Infinity;cameraReady=false;}
+    if(g.time>lastTime+1){for(const obj of [...ships.values(),...capitals])delete obj.userData.hp;for(const e of impacts)e.born=-Infinity;cameraReady=false;}
     lastTime=g.time;ocean.uniforms.time.value=120-g.time;
     const sign=me.team ? -1 : 1;
     const origin=540*g.sector;

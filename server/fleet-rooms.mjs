@@ -7,7 +7,7 @@ export function fleetService({historyDir}={}) {
     if(!ledger||room.game.stage!=='finished'||room.saved||room.saving)return;
     room.receipt??=battleReceipt(code,room.game,room.roundId,Date.now());
     room.saving=true;
-    ledger.append(room.receipt).then(()=>{room.saved=true}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
+    ledger.append(room.receipt).then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
   }
   const rooms = new Map();
   function release(room, id) {
@@ -22,6 +22,7 @@ export function fleetService({historyDir}={}) {
   const timer = setInterval(() => {
     const now = Date.now();
     for (const [code, r] of rooms) {
+      persist(r,code);
       for (const [id, p] of r.members) {
         if (now - p.seen > 45000) release(r, id);
         else if (now - p.seen > 750) r.game.ships[id].input = null;
@@ -124,6 +125,7 @@ export function fleetService({historyDir}={}) {
     p.seen = Date.now();
     const host = r.members.keys().next().value;
     if (action === 'leave') {
+      persist(r,code);
       release(r, id);
       return reply(200, {});
     }

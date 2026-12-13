@@ -265,7 +265,7 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-if (screen.getContext('webgl2',{antialias:false})) {
+if (screen.getContext('webgl2',{antialias:true})) {
   import('./carrier-view.mjs').then(module=>{
     draw=module.carrierView(screen);
     $('switch').hidden=false;
