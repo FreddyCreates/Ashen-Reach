@@ -1,5 +1,5 @@
 import {freightPlaytest,downloadFreightReport} from './freight-playtest.mjs';
-import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome,relaySpirit} from './convoy-defense.mjs';
+import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome,relaySpirit,relayGuidance} from './convoy-defense.mjs';
 import {dispatchState,loadDispatch} from './first-dispatch.mjs';
 import {commitLedger,LEDGER_KEY} from './ledger-save.mjs';
 import {crossWormhole,wormholeAvailable} from './wormhole-navigation.mjs';
@@ -192,7 +192,7 @@ function patrol(){
 }
 function convoyBrief(){
  const options=[['Bridge',bridge]];
- let message='Hearth medical transport Mercy Bell is crossing Aurelia orbit. Keep its shield intact through two waves. In wave two, fighters screen a centerline bomber. Break its five-second lock by destroying it. Fly between the transport and incoming fire, break up the raiders, or summon your spirit. To rescue the transport, move alongside it and use Shield relay (R). It restores up to 35 shield and spends your summon charge.';
+ let message='Hearth medical transport Mercy Bell is crossing Aurelia orbit. Keep its shield intact through two waves. In wave two, fighters screen a centerline bomber. Break its five-second lock by destroying it. Fly between the transport and incoming fire, break up the raiders, or summon your spirit. To rescue the transport, fly inside its teal ring and use Shield relay (R). It restores up to 35 shield and spends your summon charge.';
  if(save.convoySecured)message='Mercy Bell reached the evacuation lane. Aurelia patrols now recognize your fleet.';
  else if(sector!==0)options.unshift(['Plot Aurelia',()=>inspect(0)]);
  else options.unshift(['Escort Mercy Bell',()=>{
@@ -1109,7 +1109,7 @@ function frame(now){
   const approachPort=g.mode==='journey'&&g.journey.harborApproach?planetaryBerth(g.journey.body):null;
   const portStatus=harborStatus(approachPort,g.journey);
   const bomber=g.convoy&&g.enemies.find(ship=>ship.role==='torpedo');
-  const relayHint=g.convoy?(Math.hypot(g.x-g.convoy.x,g.z-g.convoy.z)<=3?' · Relay in range':' · Close for relay'):'';
+  const relayHint=g.convoy?' · '+relayGuidance(g.convoy,g,recharge):'';
   const threat=bomber?' · Bomber lock '+Math.ceil(5-bomber.lock)+'s':'';
   const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+relayHint+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}

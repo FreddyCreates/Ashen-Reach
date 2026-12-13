@@ -49,3 +49,14 @@ test('spirit relay needs a live damaged transport, nearby pilot and ready charge
   assert.equal(relaySpirit(convoy,pilot,0).restored,0);
   assert.equal(convoy.shield,0);
 });
+
+test('escort guidance matches the transfer boundary and available shield', async () => {
+  const {relayGuidance,relayRadius} = await import('../dist/convoy-defense.mjs');
+  const convoy = launchConvoy(), captain = {x: relayRadius, z: convoy.z};
+  assert.match(relayGuidance(convoy,captain,0),/Shield full/);
+  convoy.shield = 88;
+  assert.equal(relayGuidance(convoy,captain,0),'Relay ready · Restore 12 shield');
+  assert.match(relayGuidance(convoy,captain,0.01),/charging 1s/);
+  captain.x += 0.01;
+  assert.match(relayGuidance(convoy,captain,0),/Close 0.1 units/);
+});
