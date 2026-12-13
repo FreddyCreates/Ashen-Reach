@@ -240,11 +240,16 @@ function view(enabled) {
   if (game) render();
 }
 $('switch').onclick = () => view(!flight);
+let lastDraw = -Infinity;
 function frame(now) {
-  if (game && flight) draw(game,game.ships.find(s=>s.id===seat.id),now);
+  const interval = game?.stage === 'battle' ? 0 : 250;
+  if (game && flight && now-lastDraw >= interval) {
+    lastDraw = now;
+    draw(game,game.ships.find(s=>s.id===seat.id),now);
+  }
   requestAnimationFrame(frame);
 }
-if (screen.getContext('webgl2',{antialias:true})) {
+if (screen.getContext('webgl2',{antialias:false})) {
   import('./carrier-view.mjs').then(module=>{
     draw=module.carrierView(screen);
     $('switch').hidden=false;

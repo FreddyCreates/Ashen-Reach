@@ -85,8 +85,12 @@ function flagship(team) {
 }
 
 export function carrierView(canvas) {
-  const renderer = new T.WebGLRenderer({canvas,antialias:true});
-  if (navigator.hardwareConcurrency <= 4) renderer.setSize(800,450,false);
+  const renderer = new T.WebGLRenderer({canvas,antialias:false});
+  const gl = renderer.getContext();
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  const software = debug && /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+  if (software) renderer.setSize(640,360,false);
+  else if (navigator.hardwareConcurrency <= 4) renderer.setSize(800,450,false);
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(56,16/9,.5,22000);
   const sun = new T.DirectionalLight(0xffdfbc,3.6);
@@ -131,7 +135,7 @@ export function carrierView(canvas) {
   const bases=[carrier(0),carrier(1)], capitals=[flagship(0),flagship(1)];
   scene.add(...bases,...capitals);
   // Distant escort formations share hull geometry and follow the match clock.
-  const escorts = Array.from({length:18}, (_,i)=>{
+  const escorts = Array.from({length:software ? 6 : 18}, (_,i)=>{
     const ship=capitals[i%2].clone();
     ship.scale.setScalar(.15+.05*(i%6));
     ship.rotation.set(.24,i%2 ? 2.4 : -.65,.33);
@@ -163,8 +167,8 @@ export function carrierView(canvas) {
     const depth=x=>sign*(480-x);
     for(const team of [0,1]){
       bases[team].position.set(horizontal(280+origin),0,depth(team?840:120));
-      capitals[team].position.set(horizontal(origin+(team?485:55)),-28,depth(team?700:260));
-      capitals[team].rotation.set(.25,team===me.team?0:Math.PI,.21);
+      capitals[team].position.set(horizontal(origin+(team?485:55)),-42,depth(team?700:260));
+      capitals[team].rotation.set(.12,team===me.team?0:Math.PI,.21);
     }
     escorts.forEach((ship,i)=>{
       const drift=(120-g.time)*(i%2 ? -5 : 5);
