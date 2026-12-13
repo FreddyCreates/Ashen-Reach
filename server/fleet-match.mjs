@@ -43,7 +43,7 @@ export function expand(game) {
 }
 export function match(sectorSize=6,mode='classic') {
   const game = {
-    mode:mode==='armada'?'armada':'classic',capitals:[],tickId:0,
+    mode:mode==='armada'?'armada':'classic',capitals:[],tickId:0,orders:['balanced','balanced'],
     sectorSize: [6,12,24].includes(sectorSize)?sectorSize:6,
     ships: [],
     relays: [],

@@ -24,22 +24,26 @@ export function carrierView(canvas) {
   const loader = new T.TextureLoader();
   const sky = loader.load('art/dust-lane.webp');
   sky.colorSpace = T.SRGBColorSpace;
-  scene.background = sky;
+  sky.mapping=T.EquirectangularReflectionMapping;scene.background=sky;
+  const worldMap=loader.load('art/world-1.webp');worldMap.colorSpace=T.SRGBColorSpace;
   const weather = loader.load('art/weather-1.webp');
   const terrain = loader.load('art/relief-1.webp');
   weather.wrapS = weather.wrapT = terrain.wrapS = terrain.wrapT = T.RepeatWrapping;
   const ocean = new T.ShaderMaterial({
-    uniforms:{clouds:{value:weather}, relief:{value:terrain}},
-    vertexShader:`varying vec2 coord;
-      void main(){coord=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D clouds, relief;
-      varying vec2 coord;
+    uniforms:{clouds:{value:weather}, relief:{value:terrain},worldMap:{value:worldMap},sunDirection:{value:new T.Vector3(-.5,.6,-.3).normalize()},time:{value:0}},
+    vertexShader:`varying vec2 coord;varying vec3 worldNormal;
+      void main(){coord=uv;worldNormal=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform sampler2D clouds,relief,worldMap;uniform vec3 sunDirection;uniform float time;
+      varying vec2 coord;varying vec3 worldNormal;
       void main(){
-        vec2 p=coord*vec2(10.,5.);
-        float h=texture2D(relief,p).r;
-        float cover=texture2D(clouds,p).a+texture2D(clouds,p*3.).a*.55;
-        vec3 ground=mix(vec3(.035,.12,.26),vec3(.29,.32,.34),smoothstep(.42,.55,h));
-        gl_FragColor=vec4(mix(ground,vec3(.87,.91,.98),smoothstep(.05,.63,cover)),1.);
+        vec2 p=coord;float h=texture2D(relief,p).r;
+        float cover=texture2D(clouds,p+vec2(time*.00018,0.)).a;
+        vec3 ground=texture2D(worldMap,p).rgb;ground*=.84+h*.32;
+        vec3 surface=mix(ground,vec3(.84,.89,.96),smoothstep(.02,.45,cover));
+        float day=max(0.,dot(normalize(worldNormal),sunDirection));
+        gl_FragColor=vec4(surface*(.10+1.08*day),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
   });
   const globe = new T.Mesh(new T.SphereGeometry(8200,128,80),ocean);
@@ -88,7 +92,7 @@ export function carrierView(canvas) {
     const k=1-Math.exp(-Math.min(200,now-previous)/62);
     previous=now;
     if(g.time>lastTime+1){for(const obj of ships.values())delete obj.userData.hp;for(const e of impacts)e.born=-Infinity;cameraReady=false;}
-    lastTime=g.time;
+    lastTime=g.time;ocean.uniforms.time.value=120-g.time;
     const sign=me.team ? -1 : 1;
     const origin=540*g.sector;
     const horizontal=y=>sign*(y-origin-270);

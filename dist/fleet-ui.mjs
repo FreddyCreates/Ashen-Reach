@@ -181,6 +181,9 @@ function render() {
     if (me.nextHull != null && me.nextHull !== me.hull)
       $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
   }
+  $('command-controls').hidden=!live||g.mode!=='armada'||host!==seat.id;
+  if(g.mode==='armada')$('order-status').textContent='Fleet order: '+g.orders[me.team];
+  if(g.stage==='finished')$('status').textContent+=' · History: '+g.history;
   $('flight-controls').hidden=!live||g.mode!=='armada';
   $('capital-status').textContent=g.mode==='armada'?g.capitals.map(c=>factions[c.team]+' capital '+Math.ceil(c.hp)+'/'+c.maxHp).join('  /  '):'';
   if(live&&g.mode==='armada')$('status').textContent+=' · ALT '+Math.round(me.z)+' m · SPD '+Math.round(Math.hypot(me.vx,me.vy,me.vz))+' m/s';
@@ -271,6 +274,8 @@ if (screen.getContext('webgl2',{antialias:false})) {
   }).catch(fail);
 }
 screen.addEventListener('webglcontextlost',()=>{view(false);$('switch').hidden=true;});
+for(const button of document.querySelectorAll('[data-order]'))button.onclick=()=>api('order',{order:button.dataset.order}).catch(fail);
+$('history').onclick=async()=>{try{const r=await fetch('api/fleet/history',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);$('history-results').textContent=d.rounds.length?d.rounds.map(x=>new Date(x.finishedAt).toLocaleString()+' · '+x.mode+' · '+x.score.join(' : ')+' · '+x.combatants+' combatants').join('\n'):'No completed rounds yet';}catch(e){fail(e)}};
 $('create').onclick = () => join().catch(fail);
 $('refresh').onclick = () => browse().catch(fail);
 $('start').onclick = () => api('start').catch(fail);

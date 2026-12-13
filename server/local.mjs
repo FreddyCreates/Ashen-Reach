@@ -19,7 +19,7 @@ const traffic=persistent?await createTrafficService({dir:stateDir}).catch(error=
   console.error('Civilian traffic disabled:',error.message);
   return null;
 }):null;
-const fleet=fleetService();
+const fleet=fleetService({historyDir:persistent?resolve(stateDir,'fleet-history'):undefined});
 const server = createServer(async (request, response) => {
   if(fleet(request,response))return;
   if(war&&await war(request,response))return;

@@ -15,8 +15,8 @@ function shoot(m,s,vector,speed,damage,life,capital=false){
 function fireAt(m,s,target,speed,damage,life){
  const v=[target.x-s.x,target.y-s.y,(target.z??0)-s.z],d=Math.hypot(...v);if(d>0)shoot(m,s,v.map(x=>x/d),speed,damage,life,true);
 }
-export function pilotIntent(s,relay,foes,capitals,clock,profile){
- const role=['intercept','escort','capture','siege'][Math.floor(s.id/2)%4];
+export function pilotIntent(s,relay,foes,capitals,clock,profile,order='balanced'){
+ const role=order==='balanced'?['intercept','escort','capture','siege'][Math.floor(s.id/2)%4]:order;
  const enemy=closest(s,foes,430),capital=closest(s,capitals,900),friendly=capitals.find(c=>c.team===s.team&&c.hp>0);
  const phase=clock*.8+s.id;
  const objective=role==='siege'&&capital?capital:role==='escort'&&friendly&&distance3(s,friendly)>160?friendly:role==='intercept'&&enemy?enemy:{x:relay.x+Math.cos(phase)*52,y:relay.y+Math.sin(phase)*52,z:Math.sin(phase)*36};
@@ -37,7 +37,7 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
   if(s.respawn>0){s.respawn-=dt;if(s.respawn<=0)spawn(s);continue}
   if(s.hp<=0)continue;
   const h=hulls[s.hull],sector=sectorOf(s),relay=m.relays[sector];
-  const input=s.bot?pilotIntent(s,relay,lanes[sector],capLanes[sector],m.time,h):s.input||{};
+  const input=s.bot?pilotIntent(s,relay,lanes[sector],capLanes[sector],m.time,h,m.orders[s.team]):s.input||{};
   integrateFlight(s,input,h,dt,m.relays.length*540);
   s.cool-=dt;s.spirit=Math.max(0,s.spirit-dt);
   if(input.burst&&s.spirit===0){s.spirit=16;s.hp=Math.min(h.hp,s.hp+40)}

@@ -32,7 +32,7 @@
         <button id="create">Host battle</button
         ><button id="refresh">Find rooms</button>
       </div>
-      <div id="rooms"></div>
+      <div id="rooms"></div><button id="history">Battle history</button><pre id="history-results" style="white-space:pre-wrap"></pre>
     </section>
     <section id="match" hidden>
       <div class="bar"><b id="score"></b><span id="clock"></span></div>
@@ -53,7 +53,7 @@
         ><button data-key=" ">Fire</button><button data-key="e">Spirit</button>
       </div>
       <div id="flight-controls" hidden><button data-key="j">Yaw L</button><button data-key="l">Yaw R</button><button data-key="i">Pitch +</button><button data-key="k">Pitch −</button><button data-key="u">Roll L</button><button data-key="o">Roll R</button><button data-key="r">Rise</button><button data-key="f">Dive</button><button data-key="b">Brake</button></div>
-      <p id="capital-status"></p>
+      <div id="command-controls" hidden><span id="order-status"></span><button data-order="balanced">Balanced</button><button data-order="capture">Capture</button><button data-order="escort">Escort</button><button data-order="intercept">Intercept</button><button data-order="siege">Siege</button></div><p id="capital-status"></p>
       <div id="roster"></div>
       <button id="start">Launch battle</button
       ><button id="invite">Copy invite</button

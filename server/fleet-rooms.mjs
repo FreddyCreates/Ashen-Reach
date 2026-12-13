@@ -1,6 +1,14 @@
-import { randomBytes } from 'node:crypto';
+import {battleLedger,battleReceipt} from './battle-ledger.mjs';
+import { randomBytes,randomUUID } from 'node:crypto';
 import { capacity, expand, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
-export function fleetService() {
+export function fleetService({historyDir}={}) {
+  const ledger=battleLedger(historyDir);
+  function persist(room,code){
+    if(!ledger||room.game.stage!=='finished'||room.saved||room.saving)return;
+    room.receipt??=battleReceipt(code,room.game,room.roundId,Date.now());
+    room.saving=true;
+    ledger.append(room.receipt).then(()=>{room.saved=true}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
+  }
   const rooms = new Map();
   function release(room, id) {
     room.tokens.delete(room.members.get(id).token);
@@ -18,7 +26,9 @@ export function fleetService() {
         if (now - p.seen > 45000) release(r, id);
         else if (now - p.seen > 750) r.game.ships[id].input = null;
       }
+      persist(r,code);
       if (!r.members.size) {
+        if(ledger&&r.game.stage==='finished'&&!r.saved&&!r.saveError)continue;
         rooms.delete(code);
         continue;
       }
@@ -30,6 +40,7 @@ export function fleetService() {
         r.lastTick += 50;
       }
       r.views = null;
+      persist(r,code);
     }
   }, 50);
   timer.unref();
@@ -39,6 +50,11 @@ export function fleetService() {
       url = new URL(req.url, 'http://localhost');
     } catch {
       return false;
+    }
+    if(url.pathname==='/api/fleet/history'&&req.method==='GET'){
+      const send=(status,data)=>res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(data));
+      if(!ledger){send(503,{error:'Battle history is not configured'});return true;}
+      ledger.recent().then(rounds=>send(200,{rounds})).catch(()=>send(503,{error:'Battle history unavailable'}));return true;
     }
     if (url.pathname !== '/api/fleet') return false;
     function reply(status, data) {
@@ -77,7 +93,7 @@ export function fleetService() {
         code = randomBytes(3).toString('hex');
       } while (rooms.has(code));
       const game = match(Number(q.get('fleetSize')),q.get('mode'));
-      r = { game, tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
+      r = { game, roundId:randomUUID(), tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
     if (!r) return reply(404, { error: 'Room closed' });
@@ -99,7 +115,7 @@ export function fleetService() {
       r.views = null;
       return reply(200, { code, token, id: s.id });
     }
-    if (!['start', 'leave', 'input'].includes(action))
+    if (!['start', 'leave', 'input','order'].includes(action))
       return reply(400, { error: 'Unknown room command' });
     const auth = req.headers.authorization;
     const id = auth?.startsWith('Bearer ') ? r.tokens.get(auth.slice(7)) : undefined;
@@ -113,7 +129,15 @@ export function fleetService() {
     }
     if (action === 'start' && id !== host)
       return reply(403, { error: 'Only the host can launch' });
+    if(action==='order'){
+      const order=q.get('order');
+      if(id!==host||g.mode!=='armada'||g.stage!=='battle')return reply(403,{error:'Active Armada host required'});
+      if(!['balanced','capture','escort','intercept','siege'].includes(order))return reply(400,{error:'Unknown fleet order'});
+      g.orders[g.ships[id].team]=order;
+    }
     if (action === 'start' && g.stage !== 'battle') {
+      if(g.stage==='finished'&&ledger&&!r.saved){persist(r,code);return reply(409,{error:'Battle result not yet stored'});}
+      r.roundId=randomUUID();r.receipt=null;r.saved=false;r.saveError=false;
       const ships = g.ships;
       r.lastTick = Date.now();
       const fresh = match(g.sectorSize,g.mode);
@@ -150,7 +174,7 @@ export function fleetService() {
     const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
     return reply(200, { host, game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
-      mode:g.mode,tickId:g.tickId,capitals:g.capitals.slice(sector*2,sector*2+2),
+      mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
       sector, sectors: g.relays.length, pilots: r.members.size, fleetSize: g.sectorSize, combatants: g.ships.length,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
       shots: nearby(r.views.shots[sector], 96)
