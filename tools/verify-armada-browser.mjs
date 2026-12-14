@@ -27,8 +27,8 @@ try {
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
   await cdp('Page.navigate',{url:address+'/fleet.html'});
   await wait(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('#create')"));
-  await evaluate("sessionStorage.removeItem('fleet-seat')");
-  await evaluate("document.querySelector('#create').click()");
+  await evaluate("sessionStorage.removeItem('fleet-seat');window.__solo="+(mobile?'true':'false'));
+  await evaluate("document.querySelector('#'+(window.__solo?'solo':'create')).click()");
   await wait(()=>evaluate("!document.querySelector('#match').hidden&&!document.querySelector('#start').hidden"));
   await evaluate("document.querySelector('#start').click()");
   await wait(()=>evaluate("document.querySelector('#status').textContent.includes('ALT')"));
