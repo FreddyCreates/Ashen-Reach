@@ -15,7 +15,15 @@ try {
   assert.ok(['portrait','landscape'].includes(orientation), 'Invalid QA_ORIENTATION');
   const [width,height] = orientation === 'landscape' ? [844,390] : [390,844];
   await page.setViewport({width, height, deviceScaleFactor:1, isMobile:true, hasTouch:true});
-  await page.goto('http://127.0.0.1:' + (process.env.PORT || '4178'));
+  await page.goto('http://127.0.0.1:' + (process.env.PORT || '4178') + '/?freightQA=1');
+  await page.evaluate(() => {
+    window.__freightDownload = null;
+    const createObjectURL = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = blob => {
+      blob.text().then(text => { window.__freightDownload = text; });
+      return createObjectURL(blob);
+    };
+  });
   async function target(prefix, selector='button') {
     const handle = await page.waitForFunction((prefix, selector) =>
       [...document.querySelectorAll(selector)].find(e => e.offsetWidth && e.textContent.startsWith(prefix)),
@@ -60,22 +68,7 @@ try {
   await tap('Bridge','header button');
   await tap('Hearth harbor'); await tap('Plot Nacre'); await tap('Jump to orbit');
   await tap('Harbor','#actions button'); await tap('Use Hearth Exchange wormhole');
-  await page.evaluate(() => {
-    window.flightFrames=[];
-    let last;
-    function sample(t) {
-      if(last) window.flightFrames.push(t-last);
-      last=t;
-      window.flightSample=requestAnimationFrame(sample);
-    }
-    window.flightSample=requestAnimationFrame(sample);
-  });
   await awaitLanding();
-  const samples=await page.evaluate(() => {
-    cancelAnimationFrame(window.flightSample);
-    return window.flightFrames.sort((a,b)=>a-b);
-  });
-  assert.ok(samples.length>0);
   await tap('Extract');
   assert.match(await page.$eval('#feedback',e=>e.textContent),/Recovered 4 units of Brine ice/);
   await tap('Harbor','#actions button'); await tap('Secure landing gear'); await tap('Depart N-04');
@@ -93,7 +86,19 @@ try {
   const receipt=await page.$eval('#body',e=>e.textContent);
   assert.match(receipt,/Trade credits 76 · Hold 0 \/ 0 \/ 0 \/ 0/);
   assert.match(receipt,/Hearth receiving 0 \/ 4 \/ 0 \/ 0/);
+  await tap('Save freight playtest report');
+  await page.waitForFunction(() => window.__freightDownload);
+  const report=JSON.parse(await page.evaluate(() => window.__freightDownload));
+  assert.ok(report.approach.samples>0);
+  assert.deepEqual(report.controls.pointerTypes,['touch']);
+  assert.deepEqual(report.controls.unreachable,[]);
+  assert.equal(report.controls.canceledPointers,0);
+  assert.deepEqual(report.controls.below44px,[],
+    'Controls below 44px: '+JSON.stringify(report.controls.controls));
+  assert.equal(report.credits,76);
+  assert.deepEqual(report.hold,[0,0,0,0]);
+  assert.deepEqual(report.receiving,[0,4,0,0]);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({browser:await browser.version(),viewport:width+'x'+height+' DPR 1',hangarScroll,
-    samples:samples.length, approachFrameMs:[.5,.95,.99].map(p=>+samples[Math.ceil(p*samples.length)-1].toFixed(1)),receipt}));
+    approach:report.approach,controls:report.controls,receipt}));
 } finally { await browser.close(); }
