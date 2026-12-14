@@ -999,7 +999,7 @@ function aim(e){
   axis=[x/l,y/l];
   stick.firstElementChild.style.transform='translate('+axis[0]*30+'px,'+axis[1]*30+'px)'
 }
-stick.onpointerdown=e=>{e.preventDefault();audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
+stick.onpointerdown=e=>{e.preventDefault?.();audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
 stick.onpointermove=aim;
 stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
 
