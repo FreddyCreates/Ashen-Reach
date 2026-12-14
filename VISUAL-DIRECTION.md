@@ -25,3 +25,5 @@ Browser hosts now default to opt-in 3D Armada, with classic relay preserved for 
 Fleet command orders are host-authorized for the host's faction only and alter server bot roles. Completed match receipts are immutable single-host files when ASHEN_MULTIPLAYER=1, readable via /api/fleet/history; active rooms are still ephemeral. Planet shading now uses existing baked spherical terrain and weather rather than repeated tiles. Distributed room recovery, mesh-exact collision and visual certification remain open.
 
 Browser smoke harness: node tools/verify-armada-browser.mjs (CHROME_BIN points to installed Chromium/Chrome). Uses real server rooms, keyboard flight, faction orders and desktop/mobile screenshots. A passing smoke test does not certify visual fidelity or physical device frame rates.
+
+Mobile regression correction: universe remains the primary entry. Armada is an optional bridge mode. Full-viewport combat, independent analog move and steer sticks, touch cancellation, and tucked-away command panel replace the button grid. Verify portrait and landscape with real touch input; world and match remain separate simulation contexts.

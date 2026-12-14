@@ -158,7 +158,7 @@ export function carrierView(canvas) {
     for(const e of impacts){const age=(now-e.born)/650;e.sprite.visible=age>=0&&age<1;if(e.sprite.visible){e.sprite.scale.setScalar(e.size*(.35+age));e.sprite.material.opacity=(1-age)**2;}}
     const pos=ships.get(me.id)?.position;if(!pos)return;
     const width=canvas.clientWidth,height=canvas.clientHeight;
-    if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?640:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
+    if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?640:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=camera.aspect<1?76:56;camera.updateProjectionMatrix();}}
     if(g.mode==='armada'){const b=basis(me.angle,me.pitch,0);mapped(b.forward,sign,fw);mapped(b.up,sign,up);cameraGoal.copy(pos).addScaledVector(fw,-62).addScaledVector(up,17);cameraTarget.copy(pos).addScaledVector(fw,95);camera.up.copy(up);}else{cameraGoal.set(pos.x,17,pos.z+62);cameraTarget.set(pos.x,5,pos.z-95);camera.up.set(0,1,0);}
     camera.position.lerp(cameraGoal,cameraReady&&lastSector===g.sector?k:1);cameraReady=true;
     camera.lookAt(cameraTarget);

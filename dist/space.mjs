@@ -651,7 +651,7 @@ function bridge(){
  if(g.convoy){panel('Mercy Bell escort','The engagement is paused.',[['Resume escort',unpause],['Withdraw escort',()=>endConvoy('withdrawn')]]);return}
  if(g.mode==='hangar'){hangar();return}
  panel(ships[g.ship].name+' bridge',g.world.name+' · '+save.claims.length+' claimed worlds on this device.',[
- ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],...(location.protocol.startsWith('http')?[['Multiplayer · Carrier war',()=>location.assign('./fleet.html')]]:[]),['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
+ ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],...(location.protocol.startsWith('http')?[['Armada · Fleet warfare',()=>location.assign('./fleet.html')]]:[]),['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
 }
 function escortRelay(){
  if(overlay||!g.convoy)return;

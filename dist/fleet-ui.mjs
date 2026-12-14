@@ -1,3 +1,4 @@
+import {bindStick,combineAxis} from './touch-flight.mjs';
 import {localArmada} from './local-armada.mjs';
 const $ = (id) => document.getElementById(id),
   canvas = document.querySelector('canvas'),
@@ -18,6 +19,13 @@ const images = [0, 1, 2].map((i) => {
 const planet = new Image();
 planet.src = 'art/disc-3.webp';
 let localSession=null;
+const move={x:0,y:0},aim={x:0,y:0};
+const clearMove=bindStick($('move-stick'),move),clearAim=bindStick($('aim-stick'),aim);
+function releaseTouch(){clearMove();clearAim();keys.clear();pressedSincePoll.clear()}
+function menu(open){$('flight-menu').hidden=!open;$('pause-menu').setAttribute('aria-expanded',String(open));releaseTouch()}
+$('pause-menu').onclick=()=>menu($('flight-menu').hidden);$('close-menu').onclick=()=>menu(false);
+window.addEventListener('contextmenu',e=>{if(document.body.classList.contains('in-battle'))e.preventDefault()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseTouch()});
 let seat,
   game,
   host,
@@ -97,7 +105,7 @@ function activate() {
 }
 function reset() {
   document.body.classList.remove('in-battle');
-  clearInterval(timer);
+  clearInterval(timer);menu(false);
   localSession=null;
   seat = null;
   game = null;
@@ -115,20 +123,16 @@ async function poll() {
   try {
     const active = new Set([...keys, ...pressedSincePoll]);
     pressedSincePoll.clear();
-    const x =
-      Number(active.has('d') || active.has('arrowright')) -
-      Number(active.has('a') || active.has('arrowleft'));
-    const y =
-      Number(active.has('s') || active.has('arrowdown')) -
-      Number(active.has('w') || active.has('arrowup'));
+    const x=combineAxis(Number(active.has('d')||active.has('arrowright'))-Number(active.has('a')||active.has('arrowleft')),move.x);
+    const y=combineAxis(Number(active.has('s')||active.has('arrowdown'))-Number(active.has('w')||active.has('arrowup')),move.y);
     const currentSeat = seat;
     const r = await api('input', {
       x: flight ? -y * (seat.id % 2 ? -1 : 1) : x,
       y: flight ? x * (seat.id % 2 ? -1 : 1) : y,
       local:+(game?.mode==='armada'&&flight),thrust:-y,strafe:x,
       lift:Number(active.has('r'))-Number(active.has('f')),
-      yaw:Number(active.has('l'))-Number(active.has('j')),
-      pitch:Number(active.has('i'))-Number(active.has('k')),
+      yaw:combineAxis(Number(active.has('l'))-Number(active.has('j')),aim.x),
+      pitch:combineAxis(Number(active.has('i'))-Number(active.has('k')),-aim.y),
       roll:Number(active.has('o'))-Number(active.has('u')),brake:+active.has('b'),
       fire: +active.has(' '),
       burst: +active.has('e')
@@ -158,8 +162,12 @@ function render() {
     factions[1];
   $('clock').textContent = Math.ceil(g.time) + ' s';
   $('controls').hidden = !live;
+  $('touch-flight').hidden=!live;
+  document.body.classList.toggle('armada-mode',g.mode==='armada');
+  document.body.classList.toggle('battle-live',live);
   $('start').hidden = live || host !== seat.id;
   $('start').textContent = g.stage === 'finished' ? 'Rematch' : 'Launch battle';
+  if(!live)releaseTouch();
   const winner =
     g.score[0] === g.score[1]
       ? 'Draw'
@@ -257,6 +265,7 @@ function view(enabled) {
   screen.hidden = !enabled;
   canvas.classList.toggle('radar',enabled);
   $('switch').textContent = enabled ? 'Tactical map' : 'Flight view';
+  document.body.classList.toggle('flight-active',enabled);
   if (game) render();
 }
 $('switch').onclick = () => view(!flight);
@@ -302,7 +311,7 @@ for (const b of document.querySelectorAll('[data-key]')) {
     b.setPointerCapture(e.pointerId);
     press(b.dataset.key);
   };
-  b.onlostpointercapture = () => keys.delete(b.dataset.key);
+  b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key);
 }
 onkeydown = (e) => {
   if (
@@ -325,10 +334,7 @@ onkeydown = (e) => {
   }
 };
 onkeyup = (e) => keys.delete(e.key.toLowerCase());
-onblur = () => {
-  keys.clear();
-  pressedSincePoll.clear();
-};
+onblur = releaseTouch;
 const invite = new URLSearchParams(location.search).get('room');
 try {
   seat = JSON.parse(sessionStorage.getItem('fleet-seat'));

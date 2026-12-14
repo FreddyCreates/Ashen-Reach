@@ -22,7 +22,7 @@ try {
  server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ASHEN_MULTIPLAYER:'1',STATE_DIR:join(dir,'state')},stdio:['ignore','pipe','inherit']});
  const address=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Server not ready')),10000);server.stdout.on('data',d=>{const m=String(d).match(/http:\/\/127\.0\.0\.1:\d+/);if(m){clearTimeout(timer);resolve(m[0])}});server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'))})});
  await mkdir('qa-output',{recursive:true});
- for(const [label,width,height,mobile] of [['desktop',1280,800,false],['mobile',844,390,true]]){
+ for(const [label,width,height,mobile] of [['desktop',1280,800,false],['mobile',844,390,true],['portrait',390,844,true]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
   await cdp('Page.navigate',{url:address+'/fleet.html'});
@@ -33,15 +33,18 @@ try {
   await evaluate("document.querySelector('#start').click()");
   await wait(()=>evaluate("document.querySelector('#status').textContent.includes('ALT')"));
   await wait(()=>evaluate("!document.querySelector('#flight').hidden"));
+  assert.ok(await evaluate("document.querySelector('.viewport').getBoundingClientRect().height>=innerHeight*.95"));
+  if(mobile){const p=await evaluate("(()=>{const r=document.querySelector('#move-stick').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x,y:p.y-35}]});await wait(()=>evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'r'}))");
   await wait(()=>evaluate("Number(document.querySelector('#status').textContent.match(/ALT (-?\\d+)/)?.[1])>3"));
-  await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:'r'}));document.querySelector('[data-order=siege]').click()");
+  await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:'r'}));document.querySelector('#pause-menu').click();document.querySelector('[data-order=siege]').click()");
   await wait(()=>evaluate("document.querySelector('#order-status').textContent.includes('siege')"));
+  await evaluate("document.querySelector('#close-menu').click()");
   await sleep(400);
   const screenshot=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
   assert.ok(screenshot.data.length>20000,'Screenshot unexpectedly small');
   await writeFile('qa-output/armada-'+label+'.png',Buffer.from(screenshot.data,'base64'));
-  await evaluate("document.querySelector('#leave').click()");
+  await evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
   await wait(()=>evaluate("!document.querySelector('#lobby').hidden"));
  }
  assert.deepEqual(errors,[]);

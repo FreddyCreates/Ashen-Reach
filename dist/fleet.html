@@ -2,7 +2,7 @@
 <html lang="en">
   <meta charset="utf-8" /><meta
     name="viewport"
-    content="width=device-width,initial-scale=1"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
   /><title>Relay War · Ashen Reach</title
   ><link rel="stylesheet" href="fleet.css" />
   <main>
@@ -11,7 +11,7 @@
       ><span id="connection">Fleet command</span>
     </header>
     <section id="lobby">
-      <h1>Hold the relay.</h1>
+      <a class="world-link" href="./">← Return to universe</a><h1>Hold the relay.</h1>
       <p>
         Solo runs the full combat rules on this device with AI opponents. Online hosting requires a game server. Two fleets. Choose 6, 12 or 24 simulated ships per sector when hosting. Fly between sectors to reinforce allies. Hold the orbital beacon uncontested for a
         fleet average of 30 seconds. Hold a relay for three seconds to call capital fire. When the two-minute clock expires, the leading
@@ -35,7 +35,7 @@
       <div id="rooms"></div><button id="history">Battle history</button><pre id="history-results" style="white-space:pre-wrap"></pre>
     </section>
     <section id="match" hidden>
-      <div class="bar"><b id="score"></b><span id="clock"></span></div>
+      <div class="bar"><b id="score"></b><span id="clock"></span><button id="pause-menu" aria-expanded="false" aria-label="Open flight menu">☰</button></div>
       <div class="viewport"><canvas
         width="960"
         height="540"
@@ -43,8 +43,9 @@
       ></canvas>
         <canvas id="flight" width="1280" height="720" hidden aria-label="Carrier flight"></canvas>
         <span id="sector"></span></div>
-      <button id="switch" hidden>Flight view</button>
+      <div class="reticle" aria-hidden="true"></div>
       <p id="status" aria-live="polite"></p>
+      <div id="touch-flight" hidden><div class="flight-stick" id="move-stick" aria-label="Move joystick"><i></i><span>THRUST</span></div><div class="flight-stick" id="aim-stick" aria-label="Aim joystick"><i></i><span>STEER</span></div></div>
       <div id="controls">
         <button aria-label="Fly left" data-key="a">◀</button
         ><button aria-label="Fly up" data-key="w">▲</button
@@ -53,15 +54,14 @@
         ><button data-key=" ">Fire</button><button data-key="e">Spirit</button>
       </div>
       <div id="flight-controls" hidden><button data-key="j">Yaw L</button><button data-key="l">Yaw R</button><button data-key="i">Pitch +</button><button data-key="k">Pitch −</button><button data-key="u">Roll L</button><button data-key="o">Roll R</button><button data-key="r">Rise</button><button data-key="f">Dive</button><button data-key="b">Brake</button></div>
-      <div id="command-controls" hidden><span id="order-status"></span><button data-order="balanced">Balanced</button><button data-order="capture">Capture</button><button data-order="escort">Escort</button><button data-order="intercept">Intercept</button><button data-order="siege">Siege</button></div><p id="capital-status"></p>
+      <aside id="flight-menu" hidden><div class="menu-head"><strong>Flight command</strong><button id="close-menu">Close</button></div><button id="switch" hidden>Flight view</button><a class="world-link" href="./">Return to universe</a><div id="command-controls" hidden><span id="order-status"></span><button data-order="balanced">Balanced</button><button data-order="capture">Capture</button><button data-order="escort">Escort</button><button data-order="intercept">Intercept</button><button data-order="siege">Siege</button></div><p id="capital-status"></p>
       <div id="roster"></div>
-      <button id="start">Launch battle</button
-      ><button id="invite">Copy invite</button
+      <button id="invite">Copy invite</button
       ><button id="leave">Leave room</button>
       <p>
         WASD or arrows to fly. In flight view, W advances from your deck and A/D strafe. The map uses absolute directions. Classic fire tracks the nearest rival. In 3D Armada, fire follows the nose; J/L yaw, I/K pitch, U/O roll, R/F lift and B brake. Capital ships can be destroyed.
         E restores up to 40 hull every 16 seconds.
-      </p>
+      </p></aside><button id="start">Launch battle</button>
     </section>
     <output id="notice"></output>
   </main>
