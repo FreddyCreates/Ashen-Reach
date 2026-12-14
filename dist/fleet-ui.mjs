@@ -1,3 +1,4 @@
+import {localArmada} from './local-armada.mjs';
 const $ = (id) => document.getElementById(id),
   canvas = document.querySelector('canvas'),
   ctx = canvas.getContext('2d');
@@ -16,12 +17,14 @@ const images = [0, 1, 2].map((i) => {
 });
 const planet = new Image();
 planet.src = 'art/disc-3.webp';
+let localSession=null;
 let seat,
   game,
   host,
   timer,
   busy = false;
 async function api(action, values = {}, credential = seat) {
+  if(localSession)return localSession.command(action,values);
   const q = new URLSearchParams({
     action,
     room: credential?.code || '',
@@ -88,12 +91,14 @@ function activate() {
   $('lobby').hidden = true;
   $('match').hidden = false;
   $('notice').textContent = '';
-  $('connection').textContent = 'Room ' + seat.code;
+  $('connection').textContent = localSession?'Solo Armada · on-device AI':'Room ' + seat.code;
+  $('invite').hidden=!!localSession;
   timer = setInterval(poll, 100);
 }
 function reset() {
   document.body.classList.remove('in-battle');
   clearInterval(timer);
+  localSession=null;
   seat = null;
   game = null;
   keys.clear();
@@ -102,7 +107,7 @@ function reset() {
   $('match').hidden = true;
   $('lobby').hidden = false;
   $('connection').textContent = 'Fleet command';
-  browse().catch(fail);
+  browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
 }
 async function poll() {
   if (busy || !seat) return;
@@ -276,6 +281,7 @@ if (screen.getContext('webgl2',{antialias:true})) {
 screen.addEventListener('webglcontextlost',()=>{view(false);$('switch').hidden=true;});
 for(const button of document.querySelectorAll('[data-order]'))button.onclick=()=>api('order',{order:button.dataset.order}).catch(fail);
 $('history').onclick=async()=>{try{const r=await fetch('api/fleet/history',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);$('history-results').textContent=d.rounds.length?d.rounds.map(x=>new Date(x.finishedAt).toLocaleString()+' · '+x.mode+' · '+x.score.join(' : ')+' · '+x.combatants+' combatants').join('\n'):'No completed rounds yet';}catch(e){fail(e)}};
+$('solo').onclick=()=>{if(seat||busy)return;localSession=localArmada({name:$('name').value,hull:$('hull').selectedIndex,fleetSize:$('fleet-size').value,mode:$('flight-mode').value});seat={id:0,code:'LOCAL'};activate();poll();};
 $('create').onclick = () => join().catch(fail);
 $('refresh').onclick = () => browse().catch(fail);
 $('start').onclick = () => api('start').catch(fail);
