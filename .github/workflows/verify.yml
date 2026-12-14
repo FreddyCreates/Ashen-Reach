@@ -15,6 +15,10 @@ jobs:
         run: node tools/verify-armada-browser.mjs
         env:
           CHROME_BIN: /usr/bin/google-chrome
+      - name: Full universe browser smoke
+        run: node tools/verify-world-browser.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
       - uses: actions/upload-artifact@v4
         if: always()
         with:
