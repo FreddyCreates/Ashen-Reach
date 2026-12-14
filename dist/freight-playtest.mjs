@@ -1,6 +1,7 @@
 // Opt-in recorder for one uninterrupted N-04 descent. No timers or network requests.
 export function freightPlaytest() {
-  let tracking = false, previous, intervals = [], approach = null;
+  let tracking = false, previous, intervals = [], approach = null, canceledPointers = 0;
+  const controls = new Map(), pointerTypes = new Set();
   const reset = () => { tracking = false; previous = undefined; intervals = []; };
   return {
     start() {
@@ -24,7 +25,32 @@ export function freightPlaytest() {
       }
       reset();
     },
-    get approach() { return approach; }
+    control(label, width, height, reachable, pointerType) {
+      if (!label || !Number.isFinite(width) || !Number.isFinite(height)) return;
+      if (pointerType) pointerTypes.add(pointerType);
+      const previous = controls.get(label);
+      controls.set(label, {
+        label,
+        width: Number(width.toFixed(1)),
+        height: Number(height.toFixed(1)),
+        reachable: Boolean(reachable) && (previous?.reachable ?? true)
+      });
+    },
+    pointerCanceled() { canceledPointers++; },
+    get approach() { return approach; },
+    get controlAudit() {
+      const items = [...controls.values()];
+      return {
+        samples: items.length,
+        pointerTypes: [...pointerTypes].sort(),
+        minimumWidth: items.length ? Math.min(...items.map(item => item.width)) : null,
+        minimumHeight: items.length ? Math.min(...items.map(item => item.height)) : null,
+        below44px: items.filter(item => item.width < 44 || item.height < 44).map(item => item.label),
+        unreachable: items.filter(item => !item.reachable).map(item => item.label),
+        canceledPointers,
+        controls: items
+      };
+    }
   };
 }
 

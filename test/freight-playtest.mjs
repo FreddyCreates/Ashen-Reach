@@ -14,3 +14,24 @@ test('report measures frame intervals and discards interrupted approaches', () =
   run.landed();
   assert.equal(run.approach,null);
 });
+
+test('report records touch layout, reachability and canceled input', () => {
+  const run = freightPlaytest();
+  run.control('Board Peregrine', 112.44, 44, true, 'touch');
+  run.control('Climb', 43.5, 48, true, 'touch');
+  run.control('Climb', 43.5, 48, false, 'touch');
+  run.pointerCanceled();
+  assert.deepEqual(run.controlAudit, {
+    samples: 2,
+    pointerTypes: ['touch'],
+    minimumWidth: 43.5,
+    minimumHeight: 44,
+    below44px: ['Climb'],
+    unreachable: ['Climb'],
+    canceledPointers: 1,
+    controls: [
+      {label:'Board Peregrine',width:112.4,height:44,reachable:true},
+      {label:'Climb',width:43.5,height:48,reachable:false}
+    ]
+  });
+});

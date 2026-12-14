@@ -372,12 +372,24 @@ function cargoDesk(message=''){
 }
 const freightQA = new URLSearchParams(location.search).get('freightQA') === '1' ? freightPlaytest() : null;
 let freightReport;
-if(freightQA) document.addEventListener('visibilitychange',()=>{if(document.hidden)freightQA.cancel()});
+if(freightQA){
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)freightQA.cancel()});
+ document.addEventListener('pointerup',event=>{
+  const button=event.target.closest?.('button');
+  if(!button)return;
+  const rect=button.getBoundingClientRect(),center=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+  freightQA.control(button.textContent.trim(),rect.width,rect.height,center===button||button.contains(center),event.pointerType)
+ },true);
+ document.addEventListener('pointercancel',event=>{
+  if(event.target.closest?.('#actions button,#stick'))freightQA.pointerCanceled()
+ },true)
+}
 function recordFreightSale(id){
  const delivered=ledger.market?.receipts?.[id];
  if(!freightQA||!freightQA.approach||delivered?.status!=='settled')return;
  freightReport={recordedAt:new Date().toISOString(),browser:navigator.userAgent,
   viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},approach:freightQA.approach,
+  controls:freightQA.controlAudit,
   delivery:{...delivered},credits:ledger.credits,hold:[...ledger.ore],receiving:marketInventory(ledger,1)};
 }
 function exchange(message=''){

@@ -28,6 +28,8 @@ button{
   touch-action:none;
   transition:all 0.15s ease;
   backdrop-filter:blur(4px);
+  min-width:44px;
+  min-height:44px;
 }
 button:hover,button:focus-visible{
   border-color:#ffd798;

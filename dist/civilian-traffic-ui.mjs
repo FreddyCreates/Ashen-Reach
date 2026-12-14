@@ -167,7 +167,7 @@ function mount(){
     #ashen-traffic .traffic-close{float:right} #traffic-contact-layer{position:fixed;inset:0;z-index:2;pointer-events:none}
     #traffic-contact-layer span{position:absolute;inset:0 auto auto 0;font:bold clamp(9px,1.3vw,12px) system-ui;text-shadow:0 1px 4px #000;white-space:nowrap;opacity:.85}
     #traffic-contact-layer span::before{content:'◇';margin-inline-end:.3em} #traffic-contact-layer[hidden],#traffic-contact-layer span[hidden]{display:none}
-    @media(max-width:520px){header:has(#traffic-button){gap:7px;flex-wrap:wrap} header:has(#traffic-button) #location{order:3;flex-basis:100%;font-size:11px} header:has(#traffic-button) .header-btns{margin-inline-start:auto;gap:4px} header:has(#traffic-button) .header-btns button{font-size:9px;padding:5px 6px} #ashen-traffic{max-height:82vh}}
+    @media(max-width:520px){header:has(#traffic-button){gap:7px;flex-wrap:wrap} header:has(#traffic-button) #location{order:3;flex-basis:100%;font-size:11px} header:has(#traffic-button) .header-btns{margin-inline-start:auto;gap:4px} header:has(#traffic-button) .header-btns button{font-size:11px;padding:7px 9px;min-height:44px} header:has(#traffic-button) #view-toggle,header:has(#traffic-button) #ai-toggle{display:none} #ashen-traffic{max-height:82vh}}
   `);
   document.head.append(style);
   dialog=element('dialog');dialog.id='ashen-traffic';dialog.setAttribute('aria-labelledby','ashen-traffic-title');
