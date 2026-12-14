@@ -101,7 +101,9 @@ function hangar(){
  }
  $('choices').append(pick);
  const dispatch=dispatchState(ledger);
- button('WARFRONT · Faction assault',()=>{save.ship=g.ship;persist();launch();warfront()},$('choices')).classList.add('primary-dispatch');
+ button('Launch into open space',()=>{save.ship=g.ship;persist();launch()},$('choices')).classList.add('primary-dispatch');
+ button('WARFRONT · Faction assault',()=>{save.ship=g.ship;persist();launch();warfront()},$('choices'));
+ if(location.protocol.startsWith('http'))button('Armada · Fleet warfare',()=>{save.ship=g.ship;persist();location.assign('./fleet.html')},$('choices'));
  const intro=document.createElement('p');intro.className='first-dispatch-intro';
  intro.textContent=dispatch==='complete'?'Dispatch delivered. Your ship, your route.':'Enter the faction war, fight hostile patrols, or take an optional freight job.';
  $('choices').append(intro);
@@ -997,15 +999,15 @@ function aim(e){
   axis=[x/l,y/l];
   stick.firstElementChild.style.transform='translate('+axis[0]*30+'px,'+axis[1]*30+'px)'
 }
-stick.onpointerdown=e=>{audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
+stick.onpointerdown=e=>{e.preventDefault();audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
 stick.onpointermove=aim;
-stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
 
 hangar();
 let previous=performance.now(),hud='';
 function label(id,value){const el=$(id);if(el&&el.textContent!==value)el.textContent=value}
 
-let physicalCockpit=false;
+let physicalCockpit=false,worldReady=false;
 function updateFlightInstruments(){
  const el=$('flight-instruments');if(!el)return;
  const s=g.mode==='journey'&&!overlay&&!districtOpen?g.journey:null;
@@ -1115,6 +1117,7 @@ function frame(now){
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
 
+  if(!worldReady){worldReady=true;window.dispatchEvent(new Event('ashen-world-ready'));}
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);

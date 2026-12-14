@@ -27,3 +27,5 @@ Fleet command orders are host-authorized for the host's faction only and alter s
 Browser smoke harness: node tools/verify-armada-browser.mjs (CHROME_BIN points to installed Chromium/Chrome). Uses real server rooms, keyboard flight, faction orders and desktop/mobile screenshots. A passing smoke test does not certify visual fidelity or physical device frame rates.
 
 Mobile regression correction: universe remains the primary entry. Armada is an optional bridge mode. Full-viewport combat, independent analog move and steer sticks, touch cancellation, and tucked-away command panel replace the button grid. Verify portrait and landscape with real touch input; world and match remain separate simulation contexts.
+
+Startup hardening: preserve the original universe and show a real startup/recovery screen with the existing hull artwork while modules initialize. A fresh Canvas2D surface handles WebGL constructor or render failure; explicit ?renderer=software is supported. Added direct launch into open space, existing touch controls and a full-world startup/boarding/free-flight test. This does not establish the exact iOS failure cause or cinematic parity.

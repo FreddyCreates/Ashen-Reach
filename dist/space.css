@@ -303,3 +303,21 @@ body:has(#war-crosshair:not([hidden])) #war-crosshair{display:block;position:fix
 @media(max-width:600px){.dispatch-board .convoy-route{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #war-crosshair.confirmed-hit{color:#ffc570;font-size:30px;text-shadow:0 0 8px #000}
+
+/* Keep a meaningful first frame during startup; never leave a dead blank shell. */
+#boot-screen{position:fixed;inset:0;z-index:99;display:flex;align-items:flex-end;padding:clamp(20px,5vw,64px);padding-bottom:calc(38px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#050a12 0%,#07101bcc 26%,transparent 76%),url(art/hero-0.webp) center 35%/cover no-repeat,#0a1722}
+.boot-content{max-width:560px}
+.boot-content small{font:700 11px system-ui;letter-spacing:.22em;color:#d7b47d}
+.boot-content h1{font:600 clamp(38px,8vw,76px)/.98 system-ui;letter-spacing:-.05em;margin:12px 0}
+.boot-content p{color:#d4dfe5}
+#boot-recovery{display:flex;flex-wrap:wrap;gap:8px}
+#boot-recovery a,#boot-recovery button{font:600 13px system-ui;color:#ecdbc1;background:#102334;border:1px solid #8fa9b966;border-radius:6px;padding:12px;text-decoration:none;min-height:44px}
+body.booting>header,body.booting>#panel,body.booting>#cockpit-hud{visibility:hidden}
+body:not(.booting) #view{touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none;user-select:none}
+#stick,#stick * ,#actions button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body:has(#panel:not([hidden])) #cockpit-hud{display:none}
+#panel.fleet-selector{max-height:min(49dvh,460px);bottom:calc(12px + env(safe-area-inset-bottom));overflow:auto;padding:18px;border:1px solid #7991a154;border-top:2px solid #d4b17b;background:linear-gradient(145deg,#101b28ef,#07111cee)}
+#panel.fleet-selector h1{font:600 clamp(34px,7vw,54px)/1 system-ui;letter-spacing:-.04em}
+#panel.fleet-selector .hull-list button{min-height:42px}
+@media(max-width:650px){header{gap:8px;padding:calc(7px + env(safe-area-inset-top)) 10px 8px;flex-wrap:wrap}header b{font-size:10px;letter-spacing:.13em}header span{font-size:10px;min-width:80px}.header-btns{gap:4px}.header-btns button{font-size:10px;padding:7px;min-height:36px}#panel.fleet-selector{left:10px;width:calc(100vw - 20px);max-width:none;padding:13px}#panel.fleet-selector p{font-size:13px;margin-bottom:9px}#choices{gap:5px}#choices button{font-size:12px}#panel.fleet-selector .launch-row{width:100%}}
+@media(orientation:landscape) and (max-height:540px){#panel.fleet-selector{left:12px;width:42vw;max-height:76dvh;bottom:10px}#boot-screen{background-position:center 40%}}

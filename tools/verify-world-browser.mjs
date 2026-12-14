@@ -22,13 +22,14 @@ try {
  server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ASHEN_MULTIPLAYER:'1',STATE_DIR:join(dir,'state')},stdio:['ignore','pipe','inherit']});
  const address=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Server not ready')),10000);server.stdout.on('data',d=>{const m=String(d).match(/http:\/\/127\.0\.0\.1:\d+/);if(m){clearTimeout(timer);resolve(m[0])}});server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'))})});
  await mkdir('qa-output',{recursive:true});
- for(const [label,width,height,mobile] of [['desktop',1280,800,false],['portrait',390,844,true],['landscape',844,390,true]]){
+ for(const [label,width,height,mobile] of [['desktop',1280,800,false],['portrait',390,844,true],['landscape',844,390,true],['compatibility',390,844,true]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
   await cdp('Emulation.setTouchEmulationEnabled',{enabled:mobile});
-  await cdp('Page.navigate',{url:(process.env.QA_URL||address)+'/'});
+  await cdp('Page.navigate',{url:(process.env.QA_URL||address)+'/'+(label==='compatibility'?'?renderer=software':'')});
   try{
    await wait(()=>evaluate("document.readyState==='complete'&&document.querySelector('#heading')?.textContent&&document.querySelector('.launch-row button')"),20000);
-   await wait(()=>evaluate("document.querySelector('#location')?.textContent"),10000);
+   await wait(()=>evaluate("document.querySelector('#location')?.textContent&&document.querySelector('#boot-screen').hidden"),10000);
+   if(label==='compatibility')assert.equal(await evaluate("document.documentElement.dataset.renderer"),'canvas2d');
    const image=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
    await writeFile('qa-output/world-'+label+'.png',Buffer.from(image.data,'base64'));
    await evaluate("document.querySelector('.launch-row button').click()");
