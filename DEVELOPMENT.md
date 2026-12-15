@@ -29,6 +29,12 @@ To repeat by hand, board the Peregrine and open **Bridge → Hearth harbor → P
 
 In the December 3 desktop Chromium 158 touch-emulation run (390 × 844 CSS pixels, DPR 1), every tapped control had a reachable center after scrolling into view. The approach sample contained 911 animation-frame intervals: p50 16.7 ms, p95 33.4 ms and p99 83.3 ms. The sample covers the first assisted descent. Physical iOS/Android input, native scrolling, sustained GPU performance and thermal behavior still need a handset run.
 
+## Replaying the hosted Armada check (issue #39)
+
+Run `node tools/verify-hosted-armada-browser.mjs` with `CHROME_BIN` pointing to Chromium. The replay launches two isolated browser profiles against one temporary authoritative server, joins both captains to the same room, launches the battle, transfers a fleet order, flies the guest vessel and verifies clean disconnect recovery. Captures are written to `qa-output/armada-hosted-host.png` and `qa-output/armada-hosted-guest.png`.
+
+Run `node tools/measure-armada-capacity.mjs` to measure deterministic simulation cost separately from HTTP command throughput. The default receipt simulates 2,000 combatants and drives 64 authenticated clients through the HTTP authority. `SIM_COMBATANTS`, `SIM_STEPS`, `HTTP_CLIENTS` and `HTTP_ROUNDS` can be changed for a named host. The receipt is a single-host engineering measurement, not evidence that 2,000 internet players or a particular physical GPU have been certified.
+
 ## In-world agents
 
 A playtest agent and an in-world pilot have different jobs. A playtest agent records an observed trip from the user interface. Astra operates on the current flight simulation with game commands, local resources and persistent crew memory. Only accepted simulator events can change possessions, occupancy, mission rewards or ownership.

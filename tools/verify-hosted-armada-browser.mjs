@@ -1,0 +1,95 @@
+// Real Chromium integration: two isolated browser profiles share one hosted Armada.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function wait(fn,ms=30000){
+ const end=Date.now()+ms;
+ while(Date.now()<end){try{const value=await fn();if(value)return value}catch{}await sleep(150)}
+ throw Error('Condition timed out');
+}
+
+async function openBrowser(label){
+ const dir=await mkdtemp(join(tmpdir(),'ashen-'+label+'-'));
+ const child=spawn(process.env.CHROME_BIN||'google-chrome',[
+  '--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader',
+  '--use-angle=swiftshader','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'
+ ],{stdio:'ignore'});
+ const port=(await wait(()=>readFile(join(dir,'DevToolsActivePort'),'utf8'))).split('\n')[0];
+ const page=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+ const socket=new WebSocket(page.webSocketDebuggerUrl),pending=new Map(),errors=[];
+ await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})});
+ let serial=0;
+ socket.addEventListener('message',event=>{
+  const message=JSON.parse(event.data);
+  if(message.id){const callback=pending.get(message.id);if(callback){pending.delete(message.id);message.error?callback.reject(Error(message.error.message)):callback.resolve(message.result)}}
+  else if(message.method==='Runtime.exceptionThrown')errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text);
+ });
+ const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}))});
+ const evaluate=async expression=>{const result=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.text);return result.result.value};
+ await cdp('Runtime.enable');await cdp('Page.enable');
+ return {dir,child,socket,errors,cdp,evaluate,wait:fn=>wait(fn),close:async()=>{socket.close();child.kill();await sleep(250);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{})}};
+}
+
+let server,host,guest,state;
+try{
+ state=await mkdtemp(join(tmpdir(),'ashen-hosted-state-'));
+ server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ASHEN_MULTIPLAYER:'1',STATE_DIR:state},stdio:['ignore','pipe','inherit']});
+ const address=await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('Server not ready')),10000);
+  server.stdout.on('data',data=>{const match=String(data).match(/http:\/\/127\.0\.0\.1:\d+/);if(match){clearTimeout(timer);resolve(match[0])}});
+  server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'))});
+ });
+ [host,guest]=await Promise.all([openBrowser('host'),openBrowser('guest')]);
+ for(const browser of [host,guest]){
+  await browser.cdp('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
+  await browser.cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+ }
+ await host.cdp('Page.navigate',{url:address+'/fleet.html'});
+ await host.wait(()=>host.evaluate("document.readyState==='complete'&&!!document.querySelector('#create')"));
+ await host.evaluate("document.querySelector('#name').value='Lantern Host';document.querySelector('#fleet-size').value='24';document.querySelector('#create').click()");
+ await host.wait(()=>host.evaluate("!document.querySelector('#match').hidden&&!document.querySelector('#start').hidden"));
+ const room=(await host.evaluate("document.querySelector('#connection').textContent")).replace('Room ','');
+ assert.match(room,/^[0-9a-f]{6}$/);
+
+ await guest.cdp('Page.navigate',{url:address+'/fleet.html?room='+room});
+ await guest.wait(()=>guest.evaluate("document.readyState==='complete'&&document.querySelector('#create').textContent.includes('Join invited')"));
+ await guest.evaluate("document.querySelector('#name').value='Ember Wing';document.querySelector('#create').click()");
+ await guest.wait(()=>guest.evaluate("!document.querySelector('#match').hidden"));
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots')"));
+ await host.evaluate("document.querySelector('#start').click()");
+ for(const browser of [host,guest]){
+  await browser.wait(()=>browser.evaluate("document.querySelector('#status').textContent.includes('ALT')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
+  assert.ok(await browser.evaluate("document.querySelector('.viewport').getBoundingClientRect().height>=innerHeight*.95"));
+ }
+
+ // A host order must cross the HTTP authority boundary and appear in the guest client.
+ await host.evaluate("document.querySelector('#pause-menu').click();document.querySelector('[data-order=siege]').click()");
+ await guest.wait(()=>guest.evaluate("document.querySelector('#order-status').textContent.includes('Lantern order: siege')"));
+ await host.evaluate("document.querySelector('#close-menu').click()");
+
+ // The guest flies their own server-owned vessel while both clients remain connected.
+ await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'w'}))");
+ await guest.wait(()=>guest.evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
+ await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:'w'}))");
+ assert.match(await host.evaluate("document.querySelector('#roster').textContent"),/Lantern Host \[you\].*Ember Wing/);
+ assert.match(await guest.evaluate("document.querySelector('#roster').textContent"),/Lantern Host.*Ember Wing \[you\]/);
+
+ await mkdir('qa-output',{recursive:true});
+ for(const [label,browser] of [['host',host],['guest',guest]]){
+  const capture=await browser.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+  assert.ok(capture.data.length>20000,'Hosted '+label+' screenshot unexpectedly small');
+  await writeFile('qa-output/armada-hosted-'+label+'.png',Buffer.from(capture.data,'base64'));
+ }
+ await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));
+ assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
+ console.log('Two isolated Chromium clients joined one Armada, launched, synchronized orders, flew and disconnected cleanly');
+}finally{
+ server?.kill();
+ await Promise.all([host?.close(),guest?.close()].filter(Boolean));
+ if(state)await rm(state,{recursive:true,force:true,maxRetries:3}).catch(()=>{});
+}

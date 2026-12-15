@@ -195,7 +195,7 @@ function render() {
       $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
   }
   $('command-controls').hidden=!live||g.mode!=='armada'||host!==seat.id;
-  if(g.mode==='armada')$('order-status').textContent='Fleet order: '+g.orders[me.team];
+  if(g.mode==='armada')$('order-status').textContent=factions.map((name,index)=>name+' order: '+g.orders[index]).join(' · ');
   if(g.stage==='finished')$('status').textContent+=' · History: '+g.history;
   $('flight-controls').hidden=!live||g.mode!=='armada';
   $('capital-status').textContent=g.mode==='armada'?g.capitals.map(c=>factions[c.team]+' capital '+Math.ceil(c.hp)+'/'+c.maxHp).join('  /  '):'';
