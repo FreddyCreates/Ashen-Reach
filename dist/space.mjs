@@ -1,3 +1,5 @@
+import {createEncounter,encounterRange,stepEncounter} from './world-encounter.mjs';
+import {drawWorldOrbit} from './world-orbit-view.mjs';
 import {bindStick,combineAxis} from './touch-flight.mjs';
 import {freightPlaytest,downloadFreightReport} from './freight-playtest.mjs';
 import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome,relaySpirit,relayGuidance} from './convoy-defense.mjs';
@@ -179,6 +181,7 @@ function launch(){
   if(!restored&&restoreHarbor(g.journey,planetaryBerth(g.journey.body),ledger.harbor,g.ship))g.journey.alt=g.journey.p.distanceTo(g.journey.body.center)-g.journey.body.r-relief(g.journey.body,g.journey.p.clone().sub(g.journey.body.center).normalize());
  }
  audio.warpJump();
+ if(g.journey.alt>85000&&!g.journey.encounter)g.journey.encounter=createEncounter(g.journey);
  g.mode='journey';unpause();tell('Left stick: thrust. Right stick: steer. Flight menu: cruise and landing.');
  comms.say('Astra [Navigator]', `Free flight initiated in ${g.world.name} orbit. Standing by on sensors.`, 'normal', 'flight');
 }
@@ -828,6 +831,8 @@ function update(dt){
    if(event){recordCrew(g.crew,crewStorage,event,s.body.name,ships[g.ship].name);tell(event)}
    else if(crewCheckpointAge>=3||s.body.id!==sector){saveCrewPose();crewCheckpointAge=0}
   }else travel(s,dt,{...manual,tactical:!!s.tactical});
+  g.bank=manual.turn;
+  if(encounterRange(s.encounter,s)<14000&&s.alt>85000){const e=s.encounter,damage=stepEncounter(e,s,dt,keys.has(' ')||keys.has('fire'));if(damage){g.hp=Math.max(0,g.hp-damage);audio.impact(false);addCameraShake(.2);}if(g.hp<=0){panel('Vessel lost','Your escape pod is secure. Relaunch from the hangar.',[['Return to hangar',()=>{g.journey=null;g.hp=ships[g.ship].hull;hangar()}]]);return;} }
   if(sector!==s.body.id){if(ledger.harbor)releaseBerth();sector=save.sector=s.body.id;g.world=world(sector,tick);persist()}return
  }
 
@@ -965,6 +970,9 @@ document.addEventListener('mouseup',e=>{if(e.button===0)keys.delete('fire')});
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement){warMouseTurn=0;keys.delete('fire')}});
 const steer={x:0,y:0},clearSteer=bindStick($('world-steer'),steer);
 $('journey-tool-toggle').onclick=()=>{const open=!document.body.classList.contains('journey-tools-open');document.body.classList.toggle('journey-tools-open',open);$('journey-tool-toggle').setAttribute('aria-expanded',String(open));stop()};
+const worldFire=$('world-fire');
+worldFire.onpointerdown=e=>{e.preventDefault();worldFire.setPointerCapture(e.pointerId);keys.add('fire');audio.resume()};
+worldFire.onpointerup=worldFire.onpointercancel=worldFire.onlostpointercapture=()=>keys.delete('fire');
 const flightKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','i','k','u','j',' ','shift']);
 const actionKeys=new Set(['e','f','v','escape','r','c']);
 window.addEventListener('keydown',e=>{
@@ -1090,7 +1098,8 @@ function frame(now){
   update(dt);
   g.canLook=!overlay||g.mode==='hangar';
   if(!districtOpen){
-    drawJourney(g.mode==='journey'?g.journey:null,now,stationFor(ledger,sector),commissionedBuilding(ledger));
+    const orbit=drawWorldOrbit(g.mode==='journey'?g.journey:null,g,now,cameraMode==='cockpit');
+    drawJourney(g.mode==='journey'&&!orbit?g.journey:null,now,stationFor(ledger,sector),commissionedBuilding(ledger));
     drawSurface(g.mode==='surface'?g.expedition:null,g.ship);
     if(g.mode==='surface')showTrajectory(null);
     else if(g.mode==='journey')showTrajectory(null);
@@ -1123,6 +1132,7 @@ function frame(now){
   const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+relayHint+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
+  if(g.mode==='journey'&&!overlay){const e=g.journey.encounter;$('world-combat').textContent=encounterRange(e,g.journey)<14000?'FLEET CONTACT · '+e.units.filter(u=>u.hp>0).length+' vessels · '+e.kills+' kills':'';}
 
   if(!worldReady){worldReady=true;window.dispatchEvent(new Event('ashen-world-ready'));}
   requestAnimationFrame(frame)

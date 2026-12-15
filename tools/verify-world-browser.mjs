@@ -39,6 +39,7 @@ try {
    await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent==='Free flight').click()");
    await wait(()=>evaluate("!document.querySelector('#controls').hidden&&document.querySelector('#panel').hidden"));
    assert.ok(await evaluate("document.body.classList.contains('world-flight')&&getComputedStyle(document.querySelector('#actions')).display==='none'"));
+   if(label!=='compatibility')await wait(()=>evaluate("!!document.querySelector('.world-orbit:not([hidden])')"));
    const p=await evaluate("(()=>{const r=document.querySelector('#stick').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
    if(mobile){await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x,y:p.y-30}]});await sleep(600);await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
    await sleep(500);
