@@ -29,6 +29,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseTouc
 let seat,
   game,
   host,
+  commanders=[null,null],
   timer,
   busy = false;
 async function api(action, values = {}, credential = seat) {
@@ -140,6 +141,7 @@ async function poll() {
     if (seat !== currentSeat) return;
     game = r.game;
     host = r.host;
+    commanders = r.commanders||[host,null];
     render();
   } catch (e) {
     if (/closed|expired/.test(e.message)) reset();
@@ -194,7 +196,7 @@ function render() {
     if (me.nextHull != null && me.nextHull !== me.hull)
       $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
   }
-  $('command-controls').hidden=!live||g.mode!=='armada'||host!==seat.id;
+  $('command-controls').hidden=!live||g.mode!=='armada'||commanders[me.team]!==seat.id;
   if(g.mode==='armada')$('order-status').textContent=factions.map((name,index)=>name+' order: '+g.orders[index]).join(' · ');
   if(g.stage==='finished')$('status').textContent+=' · History: '+g.history;
   $('flight-controls').hidden=!live||g.mode!=='armada';

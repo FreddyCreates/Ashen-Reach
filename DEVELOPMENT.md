@@ -31,7 +31,7 @@ In the December 3 desktop Chromium 158 touch-emulation run (390 × 844 CSS pixel
 
 ## Replaying the hosted Armada check (issue #39)
 
-Run `node tools/verify-hosted-armada-browser.mjs` with `CHROME_BIN` pointing to Chromium. The replay launches two isolated browser profiles against one temporary authoritative server, joins both captains to the same room, launches the battle, transfers a fleet order, flies the guest vessel and verifies clean disconnect recovery. Captures are written to `qa-output/armada-hosted-host.png` and `qa-output/armada-hosted-guest.png`.
+Run `node tools/verify-hosted-armada-browser.mjs` with `CHROME_BIN` pointing to Chromium. The replay launches two isolated browser profiles against one temporary authoritative server, joins both captains to the same room, launches the battle, transfers independent Lantern and Ember fleet orders, flies the guest vessel and verifies clean disconnect recovery. The first active pilot on each faction commands its AI wing; authority transfers to the next active same-faction pilot when that commander leaves. Captures are written to `qa-output/armada-hosted-host.png` and `qa-output/armada-hosted-guest.png`.
 
 Run `node tools/measure-armada-capacity.mjs` to measure deterministic simulation cost separately from HTTP command throughput. The default receipt simulates 2,000 combatants and drives 64 authenticated clients through the HTTP authority. `SIM_COMBATANTS`, `SIM_STEPS`, `HTTP_CLIENTS` and `HTTP_ROUNDS` can be changed for a named host. The receipt is a single-host engineering measurement, not evidence that 2,000 internet players or a particular physical GPU have been certified.
 

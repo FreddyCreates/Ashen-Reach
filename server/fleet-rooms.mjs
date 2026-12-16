@@ -10,6 +10,11 @@ export function fleetService({historyDir}={}) {
     ledger.append(room.receipt).then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
   }
   const rooms = new Map();
+  function commanders(room) {
+    const ids=[null,null];
+    for(const id of room.members.keys())ids[room.game.ships[id].team]??=id;
+    return ids;
+  }
   function release(room, id) {
     room.tokens.delete(room.members.get(id).token);
     room.members.delete(id);
@@ -124,6 +129,7 @@ export function fleetService({historyDir}={}) {
     if (!p) return reply(403, { error: 'Seat expired' });
     p.seen = Date.now();
     const host = r.members.keys().next().value;
+    const teamCommanders=commanders(r);
     if (action === 'leave') {
       persist(r,code);
       release(r, id);
@@ -133,7 +139,7 @@ export function fleetService({historyDir}={}) {
       return reply(403, { error: 'Only the host can launch' });
     if(action==='order'){
       const order=q.get('order');
-      if(id!==host||g.mode!=='armada'||g.stage!=='battle')return reply(403,{error:'Active Armada host required'});
+      if(teamCommanders[g.ships[id].team]!==id||g.mode!=='armada'||g.stage!=='battle')return reply(403,{error:'Active faction commander required'});
       if(!['balanced','capture','escort','intercept','siege'].includes(order))return reply(400,{error:'Unknown fleet order'});
       g.orders[g.ships[id].team]=order;
     }
@@ -174,7 +180,7 @@ export function fleetService({historyDir}={}) {
       return items.slice().sort((a,b) => distance(a) - distance(b)).slice(0, limit);
     };
     const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
-    return reply(200, { host, game: {
+    return reply(200, { host, commanders:commanders(r), game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
       mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
       sector, sectors: g.relays.length, pilots: r.members.size, fleetSize: g.sectorSize, combatants: g.ships.length,

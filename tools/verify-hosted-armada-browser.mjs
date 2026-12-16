@@ -71,6 +71,11 @@ try{
  await guest.wait(()=>guest.evaluate("document.querySelector('#order-status').textContent.includes('Lantern order: siege')"));
  await host.evaluate("document.querySelector('#close-menu').click()");
 
+ // The first pilot on the opposing faction commands that AI wing independently.
+ await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('[data-order=escort]').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#order-status').textContent.includes('Ember order: escort')"));
+ await guest.evaluate("document.querySelector('#close-menu').click()");
+
  // The guest flies their own server-owned vessel while both clients remain connected.
  await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'w'}))");
  await guest.wait(()=>guest.evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
