@@ -29,3 +29,12 @@ test('battle frame keeps movement, projectiles and both teams aligned',()=>{
   assert.ok(mapBattleVelocity(team?-1:1,0,team)[2]<0);
  }
 });
+test('tapered capital skin includes visible side and belly details without excessive draw calls',()=>{
+ for(const team of [0,1]){
+  const model=capitalModel(team),batches=model.children.filter(m=>m.isInstancedMesh);
+  assert.ok(batches.length>=5&&model.children.length<=6);
+  assert.ok(batches.some(m=>m.material.map?.isDataTexture&&m.material.bumpMap?.isDataTexture));
+  const bounds=new T.Box3().setFromObject(model);
+  assert.ok(bounds.min.y < -14 && bounds.max.y > 15);
+ }
+});

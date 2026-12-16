@@ -1,5 +1,6 @@
 // Coordinates are metres. The bow points along negative Z.
 import * as T from './three.module.js';
+import {armorMaps} from './orbital-finish.mjs';
 const steel='#536575', armor='#b3b9b8', inset='#202c38', edge='#808f94', glass='#274d62';
 const liveries=['#d17d48','#578699','#a79ab7','#a34b40'];
 const cube=new T.BoxGeometry(),cylinder=new T.CylinderGeometry(1,1,1,18);
@@ -10,6 +11,7 @@ function surface(color,finish){
  if(!surfaces.has(key)){
  const options={color,roughness:finish==='glass'?.17:finish==='light'?.25:.51,metalness:finish==='glass'?.62:finish==='light'?.16:.55};
  if(finish==='light'){options.emissive=color;options.emissiveIntensity=1.8}
+ if(finish==='plate')Object.assign(options,armorMaps(),{bumpScale:.018,roughness:.66});
  const m=new T.MeshStandardMaterial(options);m.name=finish+' '+color;surfaces.set(key,m)}
  return surfaces.get(key)
 }

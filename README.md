@@ -2,7 +2,7 @@
 
 # ASHEN REACH
 
-### A living science-fiction universe.
+### A living science-fiction universe by Medina Games.
 
 ![Ashen Reach fleet artwork](dist/art/hero-0.webp)
 
@@ -23,6 +23,8 @@ Explore four founding worlds, command Astra at the helm, recover the voices of t
 ## The next horizon
 
 Nacre's monumental coastal harbor defines the studio's visual direction: ivory ceramic and basalt architecture, orange industrial markings, warm dusk lighting, ocean cliffs, freight traffic and a clean cyan-and-amber cockpit. The connected harbor milestone will link physical docking, walkable markets, cargo and boarding. The [four original cinematic references](game-design/references/README.md) are preserved separately from the current game assets. They are design targets, not gameplay captures; current rendering is still below their fidelity.
+
+The [Medina Games release programme](MEDINA-GAMES.md) defines our low-price commercial catalogue and ship-readiness gates.
 
 See the [visual production specification](VISUAL-DIRECTION.md) for the scene and gameplay acceptance criteria.
 

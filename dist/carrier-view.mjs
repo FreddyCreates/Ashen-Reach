@@ -1,5 +1,6 @@
 import {basis} from './flight-dynamics.mjs';
 import * as T from './three.module.js';
+import {nebulaTexture,starField} from './celestial-sky.mjs';
 import {shipModel, shipDetailModel} from './fleet-models.mjs';
 
 import {capitalModel, carrierModel, glowTexture, mapBattlePoint, mapBattleVelocity} from './orbital-war-assets.mjs';
@@ -11,7 +12,7 @@ export function carrierView(canvas) {
   const gl = renderer.getContext();
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const software = debug && /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  if (software) renderer.setSize(640,360,false);
+  if (software) renderer.setSize(960,540,false);
   else if (navigator.hardwareConcurrency <= 4) renderer.setSize(800,450,false);
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.15;
@@ -24,9 +25,10 @@ export function carrierView(canvas) {
   const loader = new T.TextureLoader();
   const sky = loader.load('art/dust-lane.webp');
   sky.colorSpace = T.SRGBColorSpace;
-  sky.mapping=T.EquirectangularReflectionMapping;scene.background=sky;
+  sky.mapping=T.EquirectangularReflectionMapping;scene.background=nebulaTexture();scene.environment=sky;scene.environmentIntensity=.85;
+  const stars=starField(5500,19000);scene.add(stars);
   const worldMap=loader.load('art/world-1.webp');worldMap.colorSpace=T.SRGBColorSpace;
-  const weather = loader.load('art/weather-1.webp');
+  const weather = loader.load('art/weather-1.webp');weather.colorSpace=T.SRGBColorSpace;
   const terrain = loader.load('art/relief-1.webp');
   weather.wrapS = weather.wrapT = terrain.wrapS = terrain.wrapT = T.RepeatWrapping;
   const ocean = new T.ShaderMaterial({
@@ -82,7 +84,7 @@ export function carrierView(canvas) {
   const cameraTarget=new T.Vector3(), cameraGoal=new T.Vector3(),fw=new T.Vector3(),up=new T.Vector3(),right=new T.Vector3(),rotation=new T.Matrix4();
   const mapped=(a,sign,out)=>out.set(sign*a[1],a[2],-sign*a[0]);
   let cameraReady=false, lastTime=Infinity;
-  const bolts=new T.InstancedMesh(box,new T.MeshBasicMaterial(),96);
+  const bolts=new T.InstancedMesh(box,new T.MeshBasicMaterial({toneMapped:false}),96);
   bolts.frustumCulled=false;
   scene.add(bolts);
   const cursor=new T.Object3D();
@@ -100,7 +102,7 @@ export function carrierView(canvas) {
     for(const team of [0,1]){
       bases[team].position.set(horizontal(280+origin),0,depth(team?840:120));
       capitals[team].position.set(horizontal(origin+(team?485:55)),-42,depth(team?700:260));
-      capitals[team].rotation.set(.12,team===me.team?0:Math.PI,.21);
+      capitals[team].rotation.set(.24,team===me.team?0:Math.PI,team===me.team?.36:-.31);
       const c=g.capitals?.find(c=>c.team===team);const obj=capitals[team];
       if(c){if(obj.userData.sector===g.sector&&Number.isFinite(obj.userData.hp)&&c.hp<obj.userData.hp)hit(obj.position,now,c.hp===0);obj.userData.hp=c.hp;obj.userData.sector=g.sector;obj.visible=c.hp>0;}else{obj.visible=true;delete obj.userData.hp;}
     }
@@ -158,10 +160,10 @@ export function carrierView(canvas) {
     for(const e of impacts){const age=(now-e.born)/650;e.sprite.visible=age>=0&&age<1;if(e.sprite.visible){e.sprite.scale.setScalar(e.size*(.35+age));e.sprite.material.opacity=(1-age)**2;}}
     const pos=ships.get(me.id)?.position;if(!pos)return;
     const width=canvas.clientWidth,height=canvas.clientHeight;
-    if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?640:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=camera.aspect<1?76:56;camera.updateProjectionMatrix();}}
+    if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?960:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=camera.aspect<1?76:56;camera.updateProjectionMatrix();}}
     if(g.mode==='armada'){const b=basis(me.angle,me.pitch,0);mapped(b.forward,sign,fw);mapped(b.up,sign,up);cameraGoal.copy(pos).addScaledVector(fw,-62).addScaledVector(up,17);cameraTarget.copy(pos).addScaledVector(fw,95);camera.up.copy(up);}else{cameraGoal.set(pos.x,17,pos.z+62);cameraTarget.set(pos.x,5,pos.z-95);camera.up.set(0,1,0);}
     camera.position.lerp(cameraGoal,cameraReady&&lastSector===g.sector?k:1);cameraReady=true;
-    camera.lookAt(cameraTarget);
+    camera.lookAt(cameraTarget);stars.position.copy(camera.position);
     renderer.render(scene,camera);
   };
 }

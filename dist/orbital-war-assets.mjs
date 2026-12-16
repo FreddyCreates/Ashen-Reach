@@ -1,9 +1,11 @@
 // Original procedural orbital-war assets. Bow = -Z, deck plane = XZ.
 // Shared geometries and material-batched instances; no painted ship billboards.
 import * as T from './three.module.js';
+import {armorMaps} from './orbital-finish.mjs';
 const box=new T.BoxGeometry(), ring=new T.TorusGeometry(1,.055,8,64), tube=new T.CylinderGeometry(1,1,1,24);
-const metal=new T.MeshStandardMaterial({metalness:.68,roughness:.38});
+const metal=new T.MeshStandardMaterial({metalness:.64,roughness:.66,...armorMaps(),bumpScale:.18});
 const lamps=new T.MeshBasicMaterial({toneMapped:false});
+const engineGlow=new T.MeshBasicMaterial({toneMapped:false});
 const outline=[[-104,38],[-110,-24],[-78,-76],[0,-156],[78,-76],[110,-24],[104,38],[69,98],[-69,98]];
 const wedge=[[-95,85],[0,-150],[95,85],[48,105],[-48,105]];
 export const apertureCenters=[[-49,7],[49,7]];
@@ -38,12 +40,30 @@ function hullShape(poly,holes){
 function slab(root,shape,y,depth,bevel,color){
  const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2,curveSegments:40});
  geo.rotateX(-Math.PI/2);geo.translate(0,y,0);
- root.add(new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness:.7,roughness:.37})));
+ root.add(new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness:.67,roughness:.68,...armorMaps(),bumpScale:.24})));
 }
 export function capitalModel(team){
  const root=new T.Group(),twin=team===0,poly=twin?outline:wedge,holes=twin?apertureCenters:[];
- const hull=twin?0x30343b:0x80776b, trim=twin?0x9c7951:0xcab58c, dark=0x181c24, parts=[],lights=[],rings=[],engines=[];
- slab(root,hullShape(poly,holes),-13,19,2.2,hull);
+ const hull=twin?0x30343b:0x80776b, trim=twin?0x9c7951:0xcab58c, dark=0x181c24, parts=[],lights=[],rings=[],engines=[],cores=[];
+ // Low tapered armor shoulders rather than a tall extruded slab.
+ slab(root,hullShape(poly,holes),-7.5,8,6.4,hull);
+ // The perimeter is a layered pressure hull with external ribbing and deck windows.
+ for(let j=0;j<poly.length;j++){
+  const [ax,az]=poly[j],[bx,bz]=poly[(j+1)%poly.length];
+  const dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz),nx=dz/length,nz=-dx/length,angle=-Math.atan2(dz,dx);
+  const segments=Math.ceil(length/10);
+  for(let i=0;i<segments;i++){
+   const f=(i+.5)/segments,x=ax+dx*f+nx*6.7,z=az+dz*f+nz*6.7,w=length/segments;
+   parts.push([x,-3.6,z,w*.94,3.8,1.5,dark,angle],
+              [x,-.8,z,w*.97,.85,2.4,trim,angle],
+              [x,-6.5,z,w*.8,1.25,2.1,hull,angle]);
+   for(let k=0;k<3;k++){
+    const off=(k-1)*w*.24;
+    lights.push([x+dx/length*off+nx*.85,-3.2,z+dz/length*off+nz*.85,w*.12,.62,.22,i%3?0xffd5a4:0xa8dfff,angle]);
+   }
+   if(i%3===0)parts.push([x+nx*.8,-3.8,z+nz*.8,1.35,5.7,2.2,trim,angle]);
+  }
+ }
  // Real cut-through apertures, concentric rails, ribs and inset navigation lights.
  for(const [cx,cz] of holes){
   for(const y of [-10,8])for(const r of [33,36]){
@@ -62,6 +82,12 @@ export function capitalModel(team){
   parts.push([x,7.2,z,8.4,.8+n*.19,8.2,n%5===0?trim:n%3===0?dark:hull]);
   if(n%4===0)parts.push([x,9,z,4.6,1.8,2.1,dark]);
   if(n%3===0)lights.push([x+2.5,9.2,z-2,.65,.18,1.9,n%2?0xffc782:0xcdefff]);
+  // The belly is visible during fly-bys; give it a separate engineering skin.
+  if(n%2===0){
+   parts.push([x,-14,z,7.9,1.1,7.8,n%5===0?trim:n%3?dark:hull]);
+   if(n%4===0)parts.push([x,-15,z,3.5,1.4,6.8,hull]);
+   if(n%3===0)lights.push([x+2.2,-14.84,z+1.8,.85,.2,2.5,0xffbd80]);
+  }
  }
  for(const s of [-1,1]){
   for(let i=0;i<8;i++){
@@ -74,10 +100,13 @@ export function capitalModel(team){
  // Aft engine bank is actual depth-bearing geometry.
  for(const x of [-51,-34,-17,0,17,34,51]){
   engines.push([x,-4,94,7,16,7,dark,0,Math.PI/2],[x,-4,104,5.3,3,5.3,trim,0,Math.PI/2]);
-  rings.push([x,-4,106,5.4,5.4,5.4,trim]);
-  lights.push([x,-4,107,7,7,.4,0x90dbff]);
+  rings.push([x,-4,106,5.4,5.4,5.4,trim],[x,-4,107,4.1,4.1,4.1,dark]);
+  cores.push([x,-4,107.2,3.7,.35,3.7,0x7ad5ff,0,Math.PI/2],[x,-4,107.5,2.3,.15,2.3,0xcdf6ff,0,Math.PI/2]);
+  for(let i=0;i<10;i++){const a=i*Math.PI/5;
+   parts.push([x+Math.cos(a)*5.2,-4+Math.sin(a)*5.2,105,.72,.9,3.9,trim,0,0,a]);
+  }
  }
- batch(root,box,parts);batch(root,ring,rings);batch(root,tube,engines);batch(root,box,lights,lamps);
+ batch(root,box,parts);batch(root,ring,rings);batch(root,tube,engines);batch(root,box,lights,lamps);batch(root,tube,cores,engineGlow);
  return root;
 }
 export function carrierModel(team){
@@ -92,6 +121,10 @@ export function carrierModel(team){
     for(let j=0;j<3;j++)parts.push([lane+s*(39+j*4),-6.7,z+4,3,.18,.35,0x9e927d]);
    }
    if(i%2===0)parts.push([lane,-6.85,z,1.1,.2,6,0xd0c6ad]);
+   for(const side of [-1,1]){
+    parts.push([lane+side*44,-7.7,z,18,2.1,5.2,0x222a32]);
+    for(let j=0;j<4;j++)parts.push([lane+side*(37+j*4),-6.54,z,.75,.16,4.9,0x85807b]);
+   }
   }
  }
  for(const s of [-1,1])for(let i=0;i<12;i++){
@@ -104,6 +137,11 @@ export function carrierModel(team){
    parts.push([s*170,y-2,z,5,1,18,0x1b2029]);
   }
   lights.push([s*184,23,z,1,25,1.5,0xffb365]);
+  // Structural buttresses, service boxes and individually inset cabin lights.
+  parts.push([s*178,-3,z,18,9,13,0x42454a,0,0,s*.40],
+             [s*164,4,z,7,8,11,0x222931],
+             [s*165,10,z,9,2,14,0x736756]);
+  for(let j=0;j<4;j++)lights.push([s*160,5,z-4.5+j*3,1,.75,1.15,0xffd3a0]);
  }
  // Rear bulkhead and catwalks frame a real open flight deck.
  for(let i=0;i<14;i++){
