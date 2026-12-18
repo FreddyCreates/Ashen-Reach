@@ -112,3 +112,54 @@ output {
   #match {padding-bottom:60px}
   .bar {padding:3px 8px}
 }
+
+/* Battle is the primary surface, not a card in a lobby. */
+body.in-battle main {max-width:none;padding:0 clamp(8px,1.5vw,24px);background:#050a10}
+body.in-battle .viewport {width:100%;height:min(74dvh,calc(100vw * .5625));min-height:180px;background:#03060d}
+body.in-battle .viewport>canvas:not(.radar) {width:100%;height:100%;object-fit:contain}
+body.in-battle #sector {background:#02050bc9;border-left:2px solid #d1a267;letter-spacing:.04em}
+body.in-battle #status {font-size:13px;letter-spacing:.035em;margin:8px 0;max-width:none}
+body.in-battle #roster {font-size:12px;max-height:48px;overflow:auto}
+@media (orientation:landscape) and (max-height:560px) {body.in-battle main{padding:0}body.in-battle .viewport{height:calc(100dvh - 98px);width:100%;min-height:0}}
+
+#flight-controls {display:flex;flex-wrap:wrap;gap:2px}#flight-controls button{touch-action:none;user-select:none;font-size:12px;min-height:44px;flex:1}#capital-status{font-size:12px;color:#e4bb86;margin:3px 0}@media (orientation:landscape) and (max-height:560px){#flight-controls{position:fixed;right:0;top:36px;width:min(22vw,150px);z-index:3}#flight-controls button{padding:4px;min-width:38px;background:#132937bb}}
+
+#solo{background:#e5b775;color:#111820;font-weight:700}
+
+/* Full-viewport game, independent dual-touch controls, no scrolling or long-press selection. */
+body.in-battle {overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.in-battle main {position:fixed;inset:0;width:100%;height:100dvh;min-height:0;padding:0;overflow:hidden;background:#020509}
+body.in-battle header{display:none}
+body.in-battle #match{position:absolute;inset:0;padding:0}
+body.in-battle .viewport{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0}
+body.in-battle .viewport>canvas:not(.radar){width:100%;height:100%;object-fit:fill}
+body.in-battle .bar{position:absolute;z-index:3;top:calc(env(safe-area-inset-top) + 8px);left:calc(env(safe-area-inset-left) + 12px);right:calc(env(safe-area-inset-right) + 12px);background:linear-gradient(90deg,#050b13c9,#050b1344);border:0;border-radius:8px;padding:4px 6px 4px 12px;font-size:clamp(10px,2.8vw,15px);letter-spacing:.035em}
+#pause-menu{min-width:44px;padding:4px;margin:0;background:#132531bd;border-color:#8ca8b570}
+body.in-battle #sector{top:calc(env(safe-area-inset-top) + 63px);left:12px;max-width:70%;font-size:10px;white-space:normal;background:#03080fa0}
+body.in-battle .radar{top:calc(env(safe-area-inset-top) + 64px);right:12px;width:clamp(80px,18vw,180px);height:auto;border:1px solid #87afbe50;border-radius:6px}
+body.in-battle #status{position:absolute;z-index:2;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);margin:0;padding:6px 8px;background:#040b14ae;border-radius:5px;font:11px/1.4 system-ui;pointer-events:none}
+#touch-flight{position:absolute;inset:0;pointer-events:none;z-index:4}
+.flight-stick{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 56px);width:clamp(102px,25vw,155px);aspect-ratio:1;border:1px solid #b2d6e67a;border-radius:50%;background:radial-gradient(circle,#203a4b36,#08111f85);touch-action:none;pointer-events:auto;display:grid;place-items:center}
+.flight-stick:before{content:'';position:absolute;inset:22%;border:1px solid #90c3d53d;border-radius:50%}
+.flight-stick i{width:38%;aspect-ratio:1;border:1px solid #c1e5f4a0;border-radius:50%;background:#7eb7d05c;box-shadow:0 0 14px #58b7e635;pointer-events:none}
+.flight-stick.engaged i{background:#9cdaf08c}
+.flight-stick span{position:absolute;bottom:-18px;font-size:9px;letter-spacing:.18em;color:#c4d9df;pointer-events:none}
+#move-stick{left:calc(env(safe-area-inset-left) + 15px)}
+#aim-stick{right:calc(env(safe-area-inset-right) + 15px)}
+body.in-battle #controls{position:absolute;z-index:5;bottom:calc(env(safe-area-inset-bottom) + 185px);right:calc(env(safe-area-inset-right) + 15px);left:auto;display:flex;flex-direction:column;gap:5px;width:62px}
+body.in-battle #controls button{display:none;min-height:44px;border-radius:50%;font-size:11px;margin:0;padding:6px;background:#182d3a9c;border-color:#b2d6e678}
+body.in-battle #controls [data-key=" "],body.in-battle #controls [data-key="e"],body.in-battle #controls [data-key="b"]{display:block}
+body.in-battle #controls [data-key=" "]{min-height:58px;background:#6d301bc9;border-color:#e6a56a}
+body.in-battle #flight-controls{position:absolute;z-index:5;top:auto;bottom:calc(env(safe-area-inset-bottom) + 190px);left:calc(env(safe-area-inset-left) + 15px);right:auto;width:62px;display:flex;flex-direction:column;gap:5px}
+body.in-battle #flight-controls button{display:none;font-size:11px;margin:0;padding:4px;border-radius:20px;background:#182d3a9c}
+body.in-battle #flight-controls [data-key="r"],body.in-battle #flight-controls [data-key="f"],body.in-battle #flight-controls [data-key="b"]{display:block}
+body.in-battle #flight-menu{position:absolute;z-index:8;inset:calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px);max-width:460px;margin-left:auto;background:#07131ff5;border:1px solid #8ba9b66b;border-radius:12px;padding:16px;overflow:auto;touch-action:pan-y;overscroll-behavior:contain}
+.menu-head{display:flex;align-items:center;justify-content:space-between}
+.world-link{display:inline-block;color:#f0c98e;padding:12px 8px}
+body.in-battle #start{position:absolute;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);min-width:150px;padding:14px 22px}
+.reticle{display:none;pointer-events:none;position:absolute;z-index:2;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);border:1px solid #bee5ec70;border-radius:50%}
+.reticle:after,.reticle:before{content:'';position:absolute;background:#d5f5f6a0;left:50%;top:50%;transform:translate(-50%,-50%)}
+.reticle:after{width:12px;height:1px}.reticle:before{height:12px;width:1px}
+body.flight-active.battle-live .reticle{display:block}
+body.in-battle #notice{position:fixed;z-index:9;bottom:38px;left:20%;right:20%;text-align:center;pointer-events:none;background:#08131bb0;font-size:12px}
+@media (orientation:landscape){.flight-stick{width:clamp(96px,22vh,145px);bottom:calc(env(safe-area-inset-bottom) + 39px)}body.in-battle #controls{bottom:calc(env(safe-area-inset-bottom) + 43px);right:calc(env(safe-area-inset-right) + 125px)}body.in-battle #flight-controls{bottom:calc(env(safe-area-inset-bottom) + 43px);left:calc(env(safe-area-inset-left) + 125px)}body.in-battle #status{font-size:10px}}

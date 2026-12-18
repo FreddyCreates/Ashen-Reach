@@ -35,11 +35,11 @@ export function travel(s,dt,input={}){
  }
  s.forward.applyAxisAngle(up,-(input.turn||0)*dt*1.3);const r=s.forward.clone().cross(up);if(r.lengthSq()>1e-8)s.right.copy(r.normalize());
  if(!near)s.forward.applyAxisAngle(s.right,(input.pitch||0)*dt);
- const speed=s.cruise?Math.min(2e7,Math.max(16,Math.max(0,altitude)*.65)):120;
+ const speed=input.tactical?240:s.cruise?Math.min(2e7,Math.max(16,Math.max(0,altitude)*.65)):120;
  const drive=input.drive||0,vertical=input.lift||(near&&s.aim?(s.target===b?-1:1)*Math.max(0,drive):0);
  const wanted=s.forward.clone().multiplyScalar(drive*speed).addScaledVector(near?normal:up,vertical*speed);
  // Flight assist applies a finite velocity response; cruise rate compresses travel time.
- if(s.cruise)s.v.lerp(wanted,1-Math.exp(-4*dt));
+ if(s.cruise||input.tactical)s.v.lerp(wanted,1-Math.exp(-4*dt));
  else {
   for(const body of s.system){
    const to=body.center.clone().sub(s.p),distance=Math.max(body.r,to.length());

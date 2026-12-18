@@ -7,10 +7,20 @@ import {applyLighting} from './mesh-light.mjs';
 import {drawFallback} from './software-view.mjs';
 
 let canvas = document.getElementById('view'), gl, ctx;
+// A WebGL context may have been allocated before renderer construction throws.
+// Canvas cannot switch context types; replace it before requesting Canvas2D.
+function softwareCanvas(){
+  const next=canvas.cloneNode(false);
+  canvas.replaceWith(next);canvas=next;gl=null;
+  ctx=canvas.getContext('2d');
+  document.documentElement.dataset.renderer='canvas2d';
+}
 try {
-  gl = new T.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'});
-} catch {
-  ctx = canvas.getContext('2d');
+  if(new URLSearchParams(location.search).get('renderer')==='software')softwareCanvas();
+  else {gl = new T.WebGLRenderer({canvas, antialias: true, powerPreference: 'high-performance'});document.documentElement.dataset.renderer='webgl2';}
+} catch(error) {
+  console.warn('WebGL initialization failed; using software flight',error);
+  softwareCanvas();
 }
 
 const scene = new T.Scene();
@@ -459,7 +469,7 @@ if (gl) {
 }
 
 function resize() {
-  const w = innerWidth, h = innerHeight;
+  const w = Math.max(1,innerWidth), h = Math.max(1,innerHeight);
   ratio = Math.min(devicePixelRatio, 1.65, Math.sqrt(2400000 / (w * h)));
   if (gl) {
     gl.setPixelRatio(ratio);
@@ -704,5 +714,5 @@ export function render(g, t) {
     fleet.add(spirit);
   }
 
-  gl.render(scene, camera);
+  try{gl.render(scene, camera);}catch(error){console.warn('WebGL frame failed; switching to software',error);softwareCanvas();bindLook(canvas);resize();drawFallback(ctx,g,t,heroAngle);}
 }
