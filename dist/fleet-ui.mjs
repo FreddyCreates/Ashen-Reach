@@ -32,7 +32,8 @@ let seat,
   commanders=[null,null],
   timer,
   busy = false;
-async function api(action, values = {}, credential = seat) {
+let reconnecting=false;
+async function api(action, values = {}, credential = seat, signal) {
   if(localSession)return localSession.command(action,values);
   const q = new URLSearchParams({
     action,
@@ -42,7 +43,7 @@ async function api(action, values = {}, credential = seat) {
   const response = await fetch('api/fleet?' + q, {
     method: 'POST',
     headers: credential ? { Authorization: 'Bearer ' + credential.token } : {},
-    cache: 'no-store'
+    cache: 'no-store', signal
   });
   const data = await response.json().catch(() => {
     throw Error(
@@ -108,6 +109,7 @@ function reset() {
   document.body.classList.remove('in-battle');
   clearInterval(timer);menu(false);
   localSession=null;
+  reconnecting=false;
   seat = null;
   game = null;
   keys.clear();
@@ -121,12 +123,12 @@ function reset() {
 async function poll() {
   if (busy || !seat) return;
   busy = true;
+  const currentSeat=seat;
   try {
     const active = new Set([...keys, ...pressedSincePoll]);
     pressedSincePoll.clear();
     const x=combineAxis(Number(active.has('d')||active.has('arrowright'))-Number(active.has('a')||active.has('arrowleft')),move.x);
     const y=combineAxis(Number(active.has('s')||active.has('arrowdown'))-Number(active.has('w')||active.has('arrowup')),move.y);
-    const currentSeat = seat;
     const r = await api('input', {
       x: flight ? -y * (seat.id % 2 ? -1 : 1) : x,
       y: flight ? x * (seat.id % 2 ? -1 : 1) : y,
@@ -137,15 +139,26 @@ async function poll() {
       roll:Number(active.has('o'))-Number(active.has('u')),brake:+active.has('b'),
       fire: +active.has(' '),
       burst: +active.has('e')
-    });
+    },currentSeat,localSession?undefined:AbortSignal.timeout(4000));
     if (seat !== currentSeat) return;
+    if(reconnecting){
+      reconnecting=false;
+      $('connection').textContent='Room '+seat.code;
+      if($('notice').textContent==='Reconnecting — AI may helm your ship')$('notice').textContent='';
+    }
     game = r.game;
     host = r.host;
     commanders = r.commanders||[host,null];
     render();
   } catch (e) {
-    if (/closed|expired/.test(e.message)) reset();
-    fail(e);
+    if(seat!==currentSeat)return;
+    if (/closed|expired/.test(e.message)){reset();fail(e);}
+    else if(!localSession){
+      releaseTouch();
+      reconnecting=true;
+      $('connection').textContent='Room '+seat.code+' · reconnecting';
+      $('notice').textContent='Reconnecting — AI may helm your ship';
+    }else fail(e);
   } finally {
     busy = false;
   }
@@ -203,10 +216,10 @@ function render() {
   $('capital-status').textContent=g.mode==='armada'?g.capitals.map(c=>factions[c.team]+' capital '+Math.ceil(c.hp)+'/'+c.maxHp).join('  /  '):'';
   if(live&&g.mode==='armada')$('status').textContent+=' · ALT '+Math.round(me.z)+' m · SPD '+Math.round(Math.hypot(me.vx,me.vy,me.vz))+' m/s';
   $('roster').textContent = g.ships
-    .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : ''))
+    .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : '') + (s.relief ? ' [AI relief]' : ''))
     .join('   /   ');
   $('sector').textContent = 'Sector ' + (g.sector+1) + '/' + g.sectors +
-    ' · ' + g.pilots + ' human pilots / '+g.combatants+' combatants · ' + (g.control < 0 ? 'Relay open' :
+    ' · ' + g.pilots + ' human pilots / '+g.combatants+' combatants'+(g.reliefPilots?' · '+g.reliefPilots+' in AI relief':'')+' · ' + (g.control < 0 ? 'Relay open' :
     factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's');
   ctx.save();
   if (flight) {

@@ -83,6 +83,18 @@ try{
  assert.match(await host.evaluate("document.querySelector('#roster').textContent"),/Lantern Host \[you\].*Ember Wing/);
  assert.match(await guest.evaluate("document.querySelector('#roster').textContent"),/Lantern Host.*Ember Wing \[you\]/);
 
+ // Block only this browser's room transport, not the host or the renderer.
+ // The guest's reserved ship must fly under AI, then be reclaimed in place.
+ const guestId=await guest.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id");
+ await guest.cdp('Network.enable');
+ await guest.cdp('Network.setBlockedURLs',{urls:['*/api/fleet?*']});
+ await host.wait(()=>host.evaluate("document.querySelector('#roster').textContent.includes('Ember Wing [AI relief]')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
+ await guest.wait(()=>guest.evaluate("document.querySelector('#connection').textContent.includes('reconnecting')"));
+ await guest.cdp('Network.setBlockedURLs',{urls:[]});
+ await guest.wait(()=>guest.evaluate("document.querySelector('#connection').textContent.startsWith('Room ')&&!document.querySelector('#connection').textContent.includes('reconnecting')&&document.querySelector('#roster').textContent.includes('Ember Wing [you]')"));
+ assert.equal(await guest.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id"),guestId);
+ await host.wait(()=>host.evaluate("document.querySelector('#roster').textContent.includes('Ember Wing')&&!document.querySelector('#roster').textContent.includes('Ember Wing [AI relief]')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
+
  await mkdir('qa-output',{recursive:true});
  for(const [label,browser] of [['host',host],['guest',guest]]){
   const capture=await browser.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
@@ -92,7 +104,7 @@ try{
  await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
  await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));
  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
- console.log('Two isolated Chromium clients joined one Armada, launched, synchronized orders, flew and disconnected cleanly');
+ console.log('Two isolated Chromium clients joined one Armada, launched, synchronized orders, flew, entered AI relief, reclaimed the same seat and disconnected cleanly');
 }finally{
  server?.kill();
  await Promise.all([host?.close(),guest?.close()].filter(Boolean));

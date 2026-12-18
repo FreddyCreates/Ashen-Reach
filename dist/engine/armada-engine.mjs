@@ -37,7 +37,7 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
   if(s.respawn>0){s.respawn-=dt;if(s.respawn<=0)spawn(s);continue}
   if(s.hp<=0)continue;
   const h=hulls[s.hull],sector=sectorOf(s),relay=m.relays[sector];
-  const input=s.bot?pilotIntent(s,relay,lanes[sector],capLanes[sector],m.time,h,m.orders[s.team]):s.input||{};
+  const input=(s.bot||s.relief)?pilotIntent(s,relay,lanes[sector],capLanes[sector],m.time,h,m.orders[s.team]):s.input||{};
   integrateFlight(s,input,h,dt,m.relays.length*540);
   s.cool-=dt;s.spirit=Math.max(0,s.spirit-dt);
   if(input.burst&&s.spirit===0){s.spirit=16;s.hp=Math.min(h.hp,s.hp+40)}

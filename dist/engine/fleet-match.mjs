@@ -94,7 +94,7 @@ export function tick(m, dt) {
         nearest = d;
       }
     }
-    if (s.bot) {
+    if (s.bot || s.relief) {
       const phase = m.time * 0.75 + s.id;
       x = (relay.x + Math.cos(phase) * 60 - s.x) / 35;
       y = (relay.y + Math.sin(phase) * 60 - s.y) / 35;

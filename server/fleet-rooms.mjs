@@ -1,7 +1,7 @@
 import {battleLedger,battleReceipt} from './battle-ledger.mjs';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { capacity, expand, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
-export function fleetService({historyDir}={}) {
+export function fleetService({historyDir,clock=Date.now}={}) {
   const ledger=battleLedger(historyDir);
   function persist(room,code){
     if(!ledger||room.game.stage!=='finished'||room.saved||room.saving)return;
@@ -12,7 +12,10 @@ export function fleetService({historyDir}={}) {
   const rooms = new Map();
   function commanders(room) {
     const ids=[null,null];
-    for(const id of room.members.keys())ids[room.game.ships[id].team]??=id;
+    for(const id of room.members.keys()){
+      const ship=room.game.ships[id];
+      if(!ship.relief)ids[ship.team]??=id;
+    }
     return ids;
   }
   function release(room, id) {
@@ -20,18 +23,28 @@ export function fleetService({historyDir}={}) {
     room.members.delete(id);
     const s = room.game.ships[id];
     delete s.nextHull;
+    delete s.relief;
     s.bot = true;
     s.name = room.names[id];
     s.input = null;
+    room.views = null;
+  }
+  // A lease reserves the vessel; control is a shorter, input-driven heartbeat.
+  function updatePresence(room,now){
+    for(const [id,p] of room.members){
+      if(now-p.seen>45000){release(room,id);continue;}
+      if(room.game.stage==='battle'&&now-p.lastInput>750){
+        const ship=room.game.ships[id];
+        ship.input=null;
+        ship.relief=true;
+      }
+    }
   }
   const timer = setInterval(() => {
-    const now = Date.now();
+    const now = clock();
     for (const [code, r] of rooms) {
       persist(r,code);
-      for (const [id, p] of r.members) {
-        if (now - p.seen > 45000) release(r, id);
-        else if (now - p.seen > 750) r.game.ships[id].input = null;
-      }
+      updatePresence(r,now);
       persist(r,code);
       if (!r.members.size) {
         if(ledger&&r.game.stage==='finished'&&!r.saved&&!r.saveError)continue;
@@ -103,6 +116,8 @@ export function fleetService({historyDir}={}) {
       rooms.set(code, r);
     }
     if (!r) return reply(404, { error: 'Room closed' });
+    const now=clock();
+    updatePresence(r,now);
     const g = r.game;
     if (action === 'create' || action === 'join') {
       if (r.members.size === g.ships.length && r.members.size < capacity) {
@@ -113,8 +128,11 @@ export function fleetService({historyDir}={}) {
       if (!s) return reply(409, { error: 'Room full' });
       const token = randomBytes(24).toString('hex');
       r.tokens.set(token, s.id);
-      r.members.set(s.id, { token, seen: Date.now() });
+      r.members.set(s.id, { token, seen: now, lastInput: now });
       s.bot = false;
+      delete s.relief;
+      delete s.role;
+      delete s.objective;
       s.name = (q.get('name') || 'Captain').trim().slice(0, 20) || 'Captain';
       s.nextHull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
       if (g.stage === 'lobby') spawn(s);
@@ -127,7 +145,7 @@ export function fleetService({historyDir}={}) {
     const id = auth?.startsWith('Bearer ') ? r.tokens.get(auth.slice(7)) : undefined;
     const p = r.members.get(id);
     if (!p) return reply(403, { error: 'Seat expired' });
-    p.seen = Date.now();
+    p.seen = now;
     const host = r.members.keys().next().value;
     const teamCommanders=commanders(r);
     if (action === 'leave') {
@@ -147,17 +165,26 @@ export function fleetService({historyDir}={}) {
       if(g.stage==='finished'&&ledger&&!r.saved){persist(r,code);return reply(409,{error:'Battle result not yet stored'});}
       r.roundId=randomUUID();r.receipt=null;r.saved=false;r.saveError=false;
       const ships = g.ships;
-      r.lastTick = Date.now();
+      r.lastTick = now;
       const fresh = match(g.sectorSize,g.mode);
       while (fresh.ships.length < ships.length) expand(fresh);
       Object.assign(g, fresh, { ships, stage: 'battle' });
       r.views = null;
       for (const s of ships) {
         spawn(s);
+        delete s.relief;
         s.kills = 0;
       }
+      updatePresence(r,now);
     }
     if (action === 'input') {
+      const pilot=g.ships[id];
+      p.lastInput=now;
+      if(pilot.relief){
+        delete pilot.relief;
+        delete pilot.role;
+        delete pilot.objective;
+      }
       const axis = (k) => Math.max(-1, Math.min(1, Number(q.get(k)) || 0));
       g.ships[id].input = {
         x: axis('x'),
@@ -183,7 +210,7 @@ export function fleetService({historyDir}={}) {
     return reply(200, { host, commanders:commanders(r), game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
       mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
-      sector, sectors: g.relays.length, pilots: r.members.size, fleetSize: g.sectorSize, combatants: g.ships.length,
+      sector, sectors: g.relays.length, pilots: r.members.size, reliefPilots: [...r.members.keys()].filter(id=>g.ships[id].relief).length, fleetSize: g.sectorSize, combatants: g.ships.length,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
       shots: nearby(r.views.shots[sector], 96)
     }});

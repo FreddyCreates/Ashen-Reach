@@ -79,3 +79,82 @@ test('each faction commander issues orders and authority transfers within that f
  assert.deepEqual(state.commanders,[lanternWing.id,ember.id]);
  assert.deepEqual(state.game.orders,['escort','siege']);
 });
+
+for(const mode of ['classic','armada'])test(mode+' AI relief keeps a live vessel reserved, restores manual flight and expires its old token',async t=>{
+ let now=1000;
+ const server=createServer(fleetService({clock:()=>now}));
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/api/fleet?';
+ async function post(action,seat={},values={},status=200){
+  const r=await fetch(url+new URLSearchParams({action,room:seat.code||'',...values}),{method:'POST',headers:{Authorization:'Bearer '+(seat.token||'')}});
+  assert.equal(r.status,status);
+  return r.json();
+ }
+ const owner=await post('create',{}, {mode,name:'Relief Captain'});
+ const enemy=await post('join',{code:owner.code});
+ const wing=await post('join',{code:owner.code});
+ await post('start',owner);
+ const launch=await post('input',owner,{x:-1,thrust:-1});
+ const original=launch.game.ships.find(s=>s.id===owner.id);
+ async function refreshOthers(){
+  await post('input',enemy);
+  return post('input',wing);
+ }
+ now+=750;
+ let state=await refreshOthers();
+ assert.equal(state.game.reliefPilots,0,'750 ms is still inside the heartbeat');
+ now+=1;
+ state=await refreshOthers();
+ let ship=state.game.ships.find(s=>s.id===owner.id);
+ assert.equal(ship.relief,true);
+ assert.equal(ship.bot,false,'relief does not expose the reserved vessel to join');
+ assert.equal(ship.input,null,'AI must never reuse a departed player’s thrust or fire');
+ assert.equal(state.game.pilots,3);
+ assert.equal(state.game.reliefPilots,1);
+ assert.deepEqual(state.commanders,[wing.id,enemy.id]);
+ if(mode==='armada'){
+  await post('order',owner,{order:'siege'},403);
+  state=await post('order',wing,{order:'capture'});
+  assert.equal(state.game.orders[0],'capture');
+  assert.equal(state.game.reliefPilots,1,'orders cannot restore pilot control');
+ }
+ // The clock remains fixed while the simulation catches up; no real-time lease race.
+ now+=250;
+ let moved=false;
+ for(let i=0;i<30&&!moved;i++){
+  await new Promise(r=>setTimeout(r,30));
+  state=await refreshOthers();
+  ship=state.game.ships.find(s=>s.id===owner.id);
+  moved=mode==='classic'?ship.x>original.x+0.1:Math.hypot(ship.x-original.x,ship.y-original.y,(ship.z??0)-(original.z??0))>0.1;
+ }
+ assert.ok(moved,'server tick actually flies the reserved vessel under AI');
+ if(mode==='armada')assert.equal(ship.role,'capture');
+ const entrant=await post('join',{code:owner.code});
+ assert.notEqual(entrant.id,owner.id);
+ const resumed=await post('input',owner,{x:1,thrust:1,fire:1});
+ const reclaimed=resumed.game.ships.find(s=>s.id===owner.id);
+ assert.equal(reclaimed.name,'Relief Captain');
+ assert.equal(reclaimed.bot,false);
+ assert.equal(reclaimed.relief,undefined);
+ assert.equal(reclaimed.role,undefined);
+ assert.equal(reclaimed.input.x,1);
+ assert.equal(reclaimed.input.fire,true);
+ assert.deepEqual(resumed.commanders,[owner.id,enemy.id]);
+ assert.equal(resumed.game.reliefPilots,0);
+ assert.equal(reclaimed.hp,ship.hp);
+ assert.deepEqual([reclaimed.x,reclaimed.y,reclaimed.z],[ship.x,ship.y,ship.z],'reclaim must not respawn or teleport');
+ // Authenticated polling maintains the room but not the abandoned seat. This
+ // also checks expiry before authorization, even between server ticks.
+ now+=44000;
+ await refreshOthers();
+ now+=1001;
+ await post('input',owner,{},403);
+ state=await refreshOthers();
+ assert.equal(state.game.ships.find(s=>s.id===owner.id).bot,true);
+ assert.equal(state.game.ships.find(s=>s.id===owner.id).relief,undefined);
+ assert.equal(state.game.pilots,2);
+ const replacement=await post('join',{code:owner.code});
+ assert.equal(replacement.id,owner.id);
+ await post('input',owner,{},403);
+});
