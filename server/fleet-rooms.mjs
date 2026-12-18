@@ -40,6 +40,14 @@ export function fleetService({historyDir,clock=Date.now}={}) {
       }
     }
   }
+  function reclaimPilot(ship,member,now){
+    member.lastInput=now;
+    if(ship.relief){
+      delete ship.relief;
+      delete ship.role;
+      delete ship.objective;
+    }
+  }
   const timer = setInterval(() => {
     const now = clock();
     for (const [code, r] of rooms) {
@@ -147,7 +155,6 @@ export function fleetService({historyDir,clock=Date.now}={}) {
     if (!p) return reply(403, { error: 'Seat expired' });
     p.seen = now;
     const host = r.members.keys().next().value;
-    const teamCommanders=commanders(r);
     if (action === 'leave') {
       persist(r,code);
       release(r, id);
@@ -157,8 +164,15 @@ export function fleetService({historyDir,clock=Date.now}={}) {
       return reply(403, { error: 'Only the host can launch' });
     if(action==='order'){
       const order=q.get('order');
-      if(teamCommanders[g.ships[id].team]!==id||g.mode!=='armada'||g.stage!=='battle')return reply(403,{error:'Active faction commander required'});
+      if(g.mode!=='armada'||g.stage!=='battle')return reply(403,{error:'Active faction commander required'});
       if(!['balanced','capture','escort','intercept','siege'].includes(order))return reply(400,{error:'Unknown fleet order'});
+      // The menu's explicit resume-and-order is one input heartbeat, so a
+      // delayed browser poll cannot race the command. It affects only this seat.
+      if(q.get('resume')==='1'){
+        reclaimPilot(g.ships[id],p,now);
+        g.ships[id].input=null;
+      }
+      if(commanders(r)[g.ships[id].team]!==id)return reply(403,{error:'Active faction commander required'});
       g.orders[g.ships[id].team]=order;
     }
     if (action === 'start' && g.stage !== 'battle') {
@@ -179,12 +193,7 @@ export function fleetService({historyDir,clock=Date.now}={}) {
     }
     if (action === 'input') {
       const pilot=g.ships[id];
-      p.lastInput=now;
-      if(pilot.relief){
-        delete pilot.relief;
-        delete pilot.role;
-        delete pilot.objective;
-      }
+      reclaimPilot(pilot,p,now);
       const axis = (k) => Math.max(-1, Math.min(1, Number(q.get(k)) || 0));
       g.ships[id].input = {
         x: axis('x'),

@@ -144,6 +144,18 @@ for(const mode of ['classic','armada'])test(mode+' AI relief keeps a live vessel
  assert.equal(resumed.game.reliefPilots,0);
  assert.equal(reclaimed.hp,ship.hp);
  assert.deepEqual([reclaimed.x,reclaimed.y,reclaimed.z],[ship.x,ship.y,ship.z],'reclaim must not respawn or teleport');
+ if(mode==='armada'){
+  now+=751;
+  await refreshOthers();
+  // A real menu action can reclaim and command atomically. Plain orders
+  // cannot, and a subordinate cannot overrule a present commander.
+  await post('order',owner,{order:'siege'},403);
+  const commanded=await post('order',owner,{order:'siege',resume:1});
+  assert.equal(commanded.game.orders[0],'siege');
+  assert.equal(commanded.game.ships.find(s=>s.id===owner.id).relief,undefined);
+  await post('order',wing,{order:'escort',resume:1},403);
+  assert.equal((await refreshOthers()).game.orders[0],'siege');
+ }
  // Authenticated polling maintains the room but not the abandoned seat. This
  // also checks expiry before authorization, even between server ticks.
  now+=44000;

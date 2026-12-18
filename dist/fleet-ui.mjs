@@ -303,7 +303,7 @@ if (screen.getContext('webgl2',{antialias:true})) {
   }).catch(fail);
 }
 screen.addEventListener('webglcontextlost',()=>{view(false);$('switch').hidden=true;});
-for(const button of document.querySelectorAll('[data-order]'))button.onclick=()=>api('order',{order:button.dataset.order}).catch(fail);
+for(const button of document.querySelectorAll('[data-order]'))button.onclick=()=>api('order',{order:button.dataset.order,resume:1}).catch(fail);
 $('history').onclick=async()=>{try{const r=await fetch('api/fleet/history',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);$('history-results').textContent=d.rounds.length?d.rounds.map(x=>new Date(x.finishedAt).toLocaleString()+' · '+x.mode+' · '+x.score.join(' : ')+' · '+x.combatants+' combatants').join('\n'):'No completed rounds yet';}catch(e){fail(e)}};
 $('solo').onclick=()=>{if(seat||busy)return;localSession=localArmada({name:$('name').value,hull:$('hull').selectedIndex,fleetSize:$('fleet-size').value,mode:$('flight-mode').value});seat={id:0,code:'LOCAL'};activate();poll();};
 $('create').onclick = () => join().catch(fail);

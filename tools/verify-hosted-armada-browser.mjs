@@ -68,11 +68,13 @@ try{
 
  // A host order must cross the HTTP authority boundary and appear in the guest client.
  await host.evaluate("document.querySelector('#pause-menu').click();document.querySelector('[data-order=siege]').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#order-status').textContent.includes('Lantern order: siege')"));
  await guest.wait(()=>guest.evaluate("document.querySelector('#order-status').textContent.includes('Lantern order: siege')"));
  await host.evaluate("document.querySelector('#close-menu').click()");
 
  // The first pilot on the opposing faction commands that AI wing independently.
  await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('[data-order=escort]').click()");
+ await guest.wait(()=>guest.evaluate("document.querySelector('#order-status').textContent.includes('Ember order: escort')"));
  await host.wait(()=>host.evaluate("document.querySelector('#order-status').textContent.includes('Ember order: escort')"));
  await guest.evaluate("document.querySelector('#close-menu').click()");
 
