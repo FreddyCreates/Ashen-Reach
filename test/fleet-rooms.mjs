@@ -126,7 +126,7 @@ for(const mode of ['classic','armada'])test(mode+' AI relief keeps a live vessel
   await new Promise(r=>setTimeout(r,30));
   state=await refreshOthers();
   ship=state.game.ships.find(s=>s.id===owner.id);
-  moved=mode==='classic'?ship.x>original.x+0.1:Math.hypot(ship.x-original.x,ship.y-original.y,(ship.z??0)-(original.z??0))>0.1;
+  moved=mode==='classic'?ship.x>original.x+0.1:ship.role==='capture'&&Math.hypot(ship.x-original.x,ship.y-original.y,(ship.z??0)-(original.z??0))>0.1;
  }
  assert.ok(moved,'server tick actually flies the reserved vessel under AI');
  if(mode==='armada')assert.equal(ship.role,'capture');
@@ -169,4 +169,86 @@ for(const mode of ['classic','armada'])test(mode+' AI relief keeps a live vessel
  const replacement=await post('join',{code:owner.code});
  assert.equal(replacement.id,owner.id);
  await post('input',owner,{},403);
+});
+
+test('AI-filled multi-sector hosts share front overview and cannot be resized by a joiner',async t=>{
+ const server=createServer(fleetService({clock:()=>1000}));
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/api/fleet';
+ async function post(action,seat={},values={}){
+  const r=await fetch(url+'?'+new URLSearchParams({action,room:seat.code||'',...values}),{method:'POST',headers:{Authorization:'Bearer '+(seat.token||'')}});
+  assert.equal(r.status,200);return r.json();
+ }
+ const host=await post('create',{}, {fleetSize:24,mode:'armada',front:'4'});
+ const guest=await post('join',{code:host.code},{fleetSize:6,front:'max'});
+ const listed=await (await fetch(url)).json();
+ assert.equal(listed[0].combatants,96);assert.equal(listed[0].sectors,4);
+ const launched=await post('start',host);
+ const observed=await post('input',guest);
+ assert.equal(launched.game.combatants,96);assert.equal(launched.game.pilots,2);
+ assert.equal(launched.game.front.length,4);assert.deepEqual(launched.game.front,observed.game.front);
+ assert.equal(launched.game.front.reduce((n,r)=>n+r[3]+r[4],0),96);
+ assert.ok(launched.game.ships.length<=48);
+ assert.equal(launched.game.sectors,4);
+ assert.equal(observed.game.capitals.length,2);
+});
+
+test('host allocation budget bounds both initial fronts and join-driven growth',async t=>{
+ const server=createServer(fleetService({clock:()=>1000,combatantBudget:102}));
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/api/fleet';
+ async function post(action,seat={},values={},status=200){
+  const r=await fetch(url+'?'+new URLSearchParams({action,room:seat.code||'',...values}),{method:'POST',headers:{Authorization:'Bearer '+(seat.token||'')}});
+  assert.equal(r.status,status);return r.json();
+ }
+ await post('create',{}, {fleetSize:24,front:'max'},503);
+ const large=await post('create',{}, {fleetSize:24,front:'4'});
+ const small=await post('create',{}, {fleetSize:6});
+ const pilots=[small];
+ for(let i=1;i<6;i++)pilots.push(await post('join',{code:small.code}));
+ await post('join',{code:small.code},{},503);
+ await post('create',{}, {fleetSize:6},503);
+ assert.equal((await (await fetch(url)).json()).reduce((sum,r)=>sum+r.combatants,0),102);
+ await post('leave',large);
+ // Capacity returns when the empty room has been swept, not before.
+ for(let i=0;i<25;i++){
+  if((await (await fetch(url)).json()).length===1)break;
+  await new Promise(r=>setTimeout(r,20));
+ }
+ const entrant=await post('join',{code:small.code});
+ assert.equal(entrant.id,6);
+ assert.equal((await post('input',small)).game.combatants,12);
+});
+
+test('grand front admits humans into distant live AI seats without teleport or new sectors',async t=>{
+ const server=createServer(fleetService({clock:()=>1000}));
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(()=>new Promise(r=>server.close(r)));
+ const url='http://127.0.0.1:'+server.address().port+'/api/fleet';
+ async function post(action,seat={},values={},status=200){
+  const r=await fetch(url+'?'+new URLSearchParams({action,room:seat.code||'',...values}),{method:'POST',headers:{Authorization:'Bearer '+(seat.token||'')}});
+  assert.equal(r.status,status);return r.json();
+ }
+ await post('create',{}, {fleetSize:24,front:'max',deploySector:85},400);
+ assert.equal((await (await fetch(url)).json()).length,0);
+ const host=await post('create',{}, {fleetSize:24,mode:'armada',front:'max',deploySector:84});
+ const started=await post('start',host);
+ assert.equal(started.game.combatants,2000);
+ assert.equal(started.game.sectors,84);
+ assert.equal(started.game.sector,83);
+ assert.equal(started.game.front.reduce((n,r)=>n+r[3]+r[4],0),2000);
+ const pilot=started.game.ships.find(s=>s.id===host.id);
+ assert.equal(pilot.homeSector,83);
+ await post('join',{code:host.code},{deploySector:'1.5'},400);
+ await post('join',{code:host.code},{deploySector:85},400);
+ const guest=await post('join',{code:host.code},{deploySector:40});
+ const view=await post('input',guest);
+ assert.equal(view.game.sector,39);
+ assert.equal(view.game.ships.find(s=>s.id===guest.id).homeSector,39);
+ assert.equal(view.game.combatants,2000);
+ assert.equal(view.game.pilots,2);
+ assert.ok(view.game.ships.length<=48);
+ assert.deepEqual(view.game.front,started.game.front);
 });

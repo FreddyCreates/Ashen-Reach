@@ -11,6 +11,8 @@ const simulationCombatants=integer('SIM_COMBATANTS',capacity,6,capacity);
 const simulationSteps=integer('SIM_STEPS',120,1,2400);
 const httpClients=integer('HTTP_CLIENTS',64,2,256);
 const httpRounds=integer('HTTP_ROUNDS',10,1,100);
+const httpFront=process.env.HTTP_FRONT||'1';
+if(!['1','4','12','max'].includes(httpFront))throw Error('HTTP_FRONT must be 1, 4, 12 or max');
 
 const game=match(24,'armada');
 while(game.ships.length<simulationCombatants)expand(game);
@@ -32,19 +34,20 @@ async function post(action,seat={},values={}){
  return {seat:data,latency:performance.now()-started};
 }
 try{
- const seats=[(await post('create',{}, {fleetSize:24,mode:'armada'})).seat];
+ const seats=[(await post('create',{}, {fleetSize:24,mode:'armada',front:httpFront})).seat];
  while(seats.length<httpClients)seats.push((await post('join',{code:seats[0].code},{name:'Load '+seats.length})).seat);
- await post('start',seats[0]);
- const latency=[],started=performance.now();
+ const launch=(await post('start',seats[0])).seat.game;
+ const latency=[],started=performance.now();let ticksObserved=0;
  for(let round=0;round<httpRounds;round++){
   const results=await Promise.all(seats.map((seat,index)=>post('input',seat,{local:1,thrust:(round+index)%3?1:.25,yaw:index%2?-.2:.2,fire:+(round%3===0)})));
   latency.push(...results.map(result=>result.latency));
+  ticksObserved=Math.max(ticksObserved,...results.map(result=>result.seat.game.tickId));
   assert.ok(results.every(result=>result.seat.game.pilots===httpClients));
  }
  const elapsed=performance.now()-started,total=httpClients*httpRounds;
  console.log(JSON.stringify({
   environment:{node:process.version,platform:process.platform,arch:process.arch},
   simulation:{combatants:simulationCombatants,steps:simulationSteps,stepMs:{p50:+percentile(simulation,.5).toFixed(3),p95:+percentile(simulation,.95).toFixed(3),max:+Math.max(...simulation).toFixed(3)}},
-  http:{clients:httpClients,requests:total,elapsedMs:+elapsed.toFixed(1),requestsPerSecond:+(total/elapsed*1000).toFixed(1),latencyMs:{p50:+percentile(latency,.5).toFixed(2),p95:+percentile(latency,.95).toFixed(2),max:+Math.max(...latency).toFixed(2)}}
+  http:{clients:httpClients,combatants:launch.combatants,sectors:launch.sectors,ticksObserved,requests:total,elapsedMs:+elapsed.toFixed(1),requestsPerSecond:+(total/elapsed*1000).toFixed(1),latencyMs:{p50:+percentile(latency,.5).toFixed(2),p95:+percentile(latency,.95).toFixed(2),max:+Math.max(...latency).toFixed(2)}}
  },null,2));
 }finally{await new Promise(resolve=>server.close(resolve))}

@@ -1,7 +1,7 @@
 import {battleLedger,battleReceipt} from './battle-ledger.mjs';
 import { randomBytes,randomUUID } from 'node:crypto';
-import { capacity, expand, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
-export function fleetService({historyDir,clock=Date.now}={}) {
+import { capacity, expand, frontPlan, frontSummary, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
+export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}) {
   const ledger=battleLedger(historyDir);
   function persist(room,code){
     if(!ledger||room.game.stage!=='finished'||room.saved||room.saving)return;
@@ -10,6 +10,10 @@ export function fleetService({historyDir,clock=Date.now}={}) {
     ledger.append(room.receipt).then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
   }
   const rooms = new Map();
+  // Pre-seeded AI ships consume simulation capacity even if nobody occupies
+  // them. Limit aggregate allocation to prevent unbounded fronts on one host.
+  const budget=Number.isSafeInteger(combatantBudget)&&combatantBudget>=6?combatantBudget:2000;
+  const allocated=()=>[...rooms.values()].reduce((total,r)=>total+r.game.ships.length,0);
   function commanders(room) {
     const ids=[null,null];
     for(const id of room.members.keys()){
@@ -99,7 +103,7 @@ export function fleetService({historyDir,clock=Date.now}={}) {
         [...rooms].map(([code, r]) => ({
           code,
           seats: r.members.size, capacity,
-          stage: r.game.stage
+          stage: r.game.stage, combatants:r.game.ships.length, sectors:r.game.relays.length
         }))
       );
     if (req.method !== 'POST') return reply(405, { error: 'POST required' });
@@ -112,6 +116,9 @@ export function fleetService({historyDir,clock=Date.now}={}) {
       return reply(403, { error: 'Origin mismatch' });
     const q = url.searchParams,
       action = q.get('action');
+    const deploy=q.get('deploySector');
+    const preferred=deploy==null||deploy===''?null:Number(deploy)-1;
+    if((action==='create'||action==='join')&&preferred!==null&&(!Number.isInteger(preferred)||preferred<0))return reply(400,{error:'Choose a valid entry sector'});
     let code = q.get('room'),
       r = rooms.get(code);
     if (action === 'create') {
@@ -119,7 +126,11 @@ export function fleetService({historyDir,clock=Date.now}={}) {
       do {
         code = randomBytes(3).toString('hex');
       } while (rooms.has(code));
-      const game = match(Number(q.get('fleetSize')),q.get('mode'));
+      const density=Number(q.get('fleetSize')), front=q.get('front')||'1';
+      const plan=frontPlan(density,front);
+      if(preferred!==null&&preferred>=Math.ceil(plan.combatants/plan.density))return reply(400,{error:'Entry sector is outside this front'});
+      if(allocated()+plan.combatants>budget)return reply(503,{error:'Host combatant budget reached. Choose a smaller front or try later.'});
+      const game = match(density,q.get('mode'),front);
       r = { game, roundId:randomUUID(), tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
@@ -128,12 +139,15 @@ export function fleetService({historyDir,clock=Date.now}={}) {
     updatePresence(r,now);
     const g = r.game;
     if (action === 'create' || action === 'join') {
-      if (r.members.size === g.ships.length && r.members.size < capacity) {
+      if(preferred!==null&&preferred>=g.relays.length)return reply(400,{error:'Entry sector is outside this front'});
+      if (preferred===null&&r.members.size === g.ships.length && r.members.size < capacity) {
+        if(allocated()+Math.min(g.sectorSize,capacity-g.ships.length)>budget)return reply(503,{error:'Host combatant budget reached. Try another room.'});
         expand(g);
         r.names.push(...g.ships.slice(r.names.length).map(ship => ship.name));
       }
-      const s = g.ships.find((s) => s.bot);
-      if (!s) return reply(409, { error: 'Room full' });
+      const eligible=s=>s.bot&&(preferred===null||sectorOf(s)===preferred);
+      const s = g.ships.find(s=>eligible(s)&&s.hp>0)||g.ships.find(eligible);
+      if (!s) return reply(409, { error: preferred===null?'Room full':'No AI vessel available in that sector. Choose another or automatic entry.' });
       const token = randomBytes(24).toString('hex');
       r.tokens.set(token, s.id);
       r.members.set(s.id, { token, seen: now, lastInput: now });
@@ -206,7 +220,8 @@ export function fleetService({historyDir,clock=Date.now}={}) {
     // Share neighborhood indexes for all pilots polling the same simulation tick.
     r.views ??= {
       ships: indexBySector(g.ships, g.relays.length),
-      shots: indexBySector(g.shots, g.relays.length)
+      shots: indexBySector(g.shots, g.relays.length),
+      front: frontSummary(g)
     };
     const pilot = g.ships[id], sector = sectorOf(pilot);
     const relay = g.relays[sector];
@@ -220,6 +235,7 @@ export function fleetService({historyDir,clock=Date.now}={}) {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
       mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
       sector, sectors: g.relays.length, pilots: r.members.size, reliefPilots: [...r.members.keys()].filter(id=>g.ships[id].relief).length, fleetSize: g.sectorSize, combatants: g.ships.length,
+      front:r.views.front,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
       shots: nearby(r.views.shots[sector], 96)
     }});

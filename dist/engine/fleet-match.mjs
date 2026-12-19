@@ -22,7 +22,13 @@ export function spawn(s) {
   resetFlight(s);
 }
 export const capacity = 2000;
+export function frontPlan(sectorSize=6,front='1') {
+  const density=[6,12,24].includes(sectorSize)?sectorSize:6;
+  const sectors=[1,4,12].includes(Number(front))?Number(front):1;
+  return {density,combatants:front==='max'?capacity:density*sectors};
+}
 export function expand(game) {
+  if(game.ships.length>=capacity)return;
   const sector = game.relays.length;
   if(game.mode==='armada')game.capitals.push(...capitalPair(sector));
   game.relays.push({ x: 480, y: 270 + sector * 540, control: -1, charge: 0 });
@@ -41,10 +47,11 @@ export function expand(game) {
     game.ships.push(s);
   }
 }
-export function match(sectorSize=6,mode='classic') {
+export function match(sectorSize=6,mode='classic',front='1') {
+  const {density,combatants}=frontPlan(sectorSize,front);
   const game = {
     mode:mode==='armada'?'armada':'classic',capitals:[],tickId:0,orders:['balanced','balanced'],
-    sectorSize: [6,12,24].includes(sectorSize)?sectorSize:6,
+    sectorSize: density,
     ships: [],
     relays: [],
     shots: [],
@@ -54,7 +61,7 @@ export function match(sectorSize=6,mode='classic') {
     stage: 'lobby',
     control: -1
   };
-  expand(game);
+  while(game.ships.length<combatants)expand(game);
   game.relay = game.relays[0];
   return game;
 }
@@ -67,6 +74,14 @@ export function indexBySector(items, count) {
   const bins = Array.from({length: count}, () => []);
   for (const item of items) bins[sectorOf(item)]?.push(item);
   return bins.map((bin, i) => bin.concat(bins[i-1] || [], bins[i+1] || []));
+}
+// Server and solo clients use the same concise front overview. Counts are
+// actual living vessels in a sector, never double-counted at interest seams.
+// Tuple: [relay X, relay Y, control, living Lantern, living Ember].
+export function frontSummary(game){
+  const front=game.relays.map(r=>[r.x,r.y,r.control,0,0]);
+  for(const s of game.ships)if(s.hp>0&&front[sectorOf(s)])front[sectorOf(s)][3+s.team]++;
+  return front;
 }
 export function tick(m, dt) {
   if (m.stage !== 'battle') return;

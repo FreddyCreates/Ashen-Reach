@@ -50,7 +50,7 @@ try{
  }
  await host.cdp('Page.navigate',{url:address+'/fleet.html'});
  await host.wait(()=>host.evaluate("document.readyState==='complete'&&!!document.querySelector('#create')"));
- await host.evaluate("document.querySelector('#name').value='Lantern Host';document.querySelector('#fleet-size').value='24';document.querySelector('#create').click()");
+ await host.evaluate("document.querySelector('#name').value='Lantern Host';document.querySelector('#fleet-size').value='24';document.querySelector('#front-size').value='4';document.querySelector('#create').click()");
  await host.wait(()=>host.evaluate("!document.querySelector('#match').hidden&&!document.querySelector('#start').hidden"));
  const room=(await host.evaluate("document.querySelector('#connection').textContent")).replace('Room ','');
  assert.match(room,/^[0-9a-f]{6}$/);
@@ -62,7 +62,7 @@ try{
  await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots')"));
  await host.evaluate("document.querySelector('#start').click()");
  for(const browser of [host,guest]){
-  await browser.wait(()=>browser.evaluate("document.querySelector('#status').textContent.includes('ALT')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
+  await browser.wait(()=>browser.evaluate("document.querySelector('#status').textContent.includes('ALT')&&document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')"));
   assert.ok(await browser.evaluate("document.querySelector('.viewport').getBoundingClientRect().height>=innerHeight*.95"));
  }
 
@@ -105,8 +105,25 @@ try{
  }
  await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
  await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));
+ await guest.wait(()=>guest.evaluate("!document.querySelector('#lobby').hidden"));
+ await guest.evaluate("document.querySelector('#deploy-sector').value='4';document.querySelector('#create').click()");
+ await guest.wait(()=>guest.evaluate("document.querySelector('#sector').textContent.includes('Sector 4/4')&&document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')"));
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')"));
+ await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));
+ // Navigate physically across a seam using the actual tactical-map controls.
+ await host.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#switch').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#flight').hidden&&!document.querySelector('#front-command').hidden&&document.querySelector('#front-target').options.length===5&&document.querySelector('#front-summary').textContent.includes('Relays')"));
+ await host.evaluate("document.querySelector('#front-target').value='1';document.querySelector('#front-target').dispatchEvent(new Event('change'));document.querySelector('#close-menu').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('Target S2')"));
+ await host.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'s'}))");
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('Sector 2/4')"));
+ await host.evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:'s'}))");
+ const frontCapture=await host.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+ assert.ok(frontCapture.data.length>20000);
+ await writeFile('qa-output/armada-front-crossing.png',Buffer.from(frontCapture.data,'base64'));
  assert.deepEqual(host.errors,[]);assert.deepEqual(guest.errors,[]);
- console.log('Two isolated Chromium clients joined one Armada, launched, synchronized orders, flew, entered AI relief, reclaimed the same seat and disconnected cleanly');
+ console.log('Two isolated Chromium clients joined a 96-combatant, four-sector Armada, synchronized orders, flew, entered AI relief, reclaimed the same seat and disconnected cleanly; guest rejoined in sector 4; host selected relay 2 and crossed the sector seam in continuous flight');
 }finally{
  server?.kill();
  await Promise.all([host?.close(),guest?.close()].filter(Boolean));

@@ -32,7 +32,7 @@ let seat,
   commanders=[null,null],
   timer,
   busy = false;
-let reconnecting=false;
+let reconnecting=false, waypoint=null;
 async function api(action, values = {}, credential = seat, signal) {
   if(localSession)return localSession.command(action,values);
   const q = new URLSearchParams({
@@ -67,7 +67,7 @@ async function browse() {
   for (const r of rooms) {
     const btn = document.createElement('button');
     btn.textContent =
-      'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage;
+      'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage + (r.combatants?' · '+r.combatants+' ships / '+r.sectors+' sectors':'');
     btn.disabled = r.seats >= r.capacity;
     btn.onclick = () => join(r.code).catch(fail);
     $('rooms').append(btn);
@@ -86,7 +86,7 @@ async function join(code) {
         room: code || '',
         name: $('name').value,
         hull: $('hull').selectedIndex,
-        fleetSize: $('fleet-size').value, mode:$('flight-mode').value
+        fleetSize: $('fleet-size').value, front:$('front-size').value, deploySector:$('deploy-sector').value, mode:$('flight-mode').value
       },
       null
     );
@@ -110,6 +110,8 @@ function reset() {
   clearInterval(timer);menu(false);
   localSession=null;
   reconnecting=false;
+  waypoint=null;
+  $('front-target').replaceChildren(new Option('No waypoint',''));
   seat = null;
   game = null;
   keys.clear();
@@ -162,6 +164,33 @@ async function poll() {
   } finally {
     busy = false;
   }
+}
+$('front-target').onchange=()=>{waypoint=$('front-target').value===''?null:Number($('front-target').value);if(game)render();};
+function renderFront(g,me){
+  const front=g.front||[], select=$('front-target');
+  $('front-command').hidden=front.length<2;
+  if(!front.length)return '';
+  if(waypoint!==null&&!front[waypoint])waypoint=null;
+  if(select.options.length!==front.length+1){
+    select.replaceChildren(new Option('No waypoint',''),...front.map((_,i)=>new Option('Sector '+(i+1),String(i))));
+    select.value=waypoint===null?'':String(waypoint);
+  }
+  if(!$('flight-menu').hidden){
+    const totals=[0,0,0];
+    front.forEach((f,i)=>{
+      totals[f[2]<0?2:f[2]]++;
+      const text='Sector '+(i+1)+(i===g.sector?' (here)':'')+' · '+(f[2]<0?'Open / contested':factions[f[2]])+' · '+f[3]+' L / '+f[4]+' E';
+      if(document.activeElement!==select&&select.options[i+1].text!==text)select.options[i+1].text=text;
+    });
+    $('front-summary').textContent='Relays · Lantern '+totals[0]+' / Ember '+totals[1]+' / open or contested '+totals[2];
+  }
+  if(waypoint===null)return '';
+  const [x,y]=front[waypoint],dx=x-me.x,dy=y-me.y;
+  const distance=Math.hypot(dx,dy,me.z||0),bearing=Math.atan2(dy,dx);
+  const relative=Math.atan2(Math.sin(bearing-me.angle),Math.cos(bearing-me.angle));
+  const compass=['E','SE','S','SW','W','NW','N','NE'][(Math.round(bearing/(Math.PI/4))+8)%8];
+  const steering=Math.abs(relative)<Math.PI/18?'ahead':(relative>0?'right ':'left ')+Math.round(Math.abs(relative)*180/Math.PI)+'°';
+  return ' · Target S'+(waypoint+1)+' · '+Math.round(distance)+' m '+compass+(flight&&g.mode==='armada'?' · '+steering:'');
 }
 function render() {
   const g = game,
@@ -220,7 +249,7 @@ function render() {
     .join('   /   ');
   $('sector').textContent = 'Sector ' + (g.sector+1) + '/' + g.sectors +
     ' · ' + g.pilots + ' human pilots / '+g.combatants+' combatants'+(g.reliefPilots?' · '+g.reliefPilots+' in AI relief':'')+' · ' + (g.control < 0 ? 'Relay open' :
-    factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's');
+    factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's') + renderFront(g,me);
   ctx.save();
   if (flight) {
     ctx.translate(480,270);
@@ -240,6 +269,12 @@ function render() {
     ctx.fillRect((i * 727) % 960, (i * i * 53) % 540, 2, 2);
   }
   ctx.translate(0, -540*g.sector);
+  if(waypoint!==null&&g.front?.[waypoint]){
+    const [wx,wy]=g.front[waypoint];
+    ctx.save();ctx.strokeStyle='#f8d58e';ctx.lineWidth=2;ctx.setLineDash([8,8]);
+    ctx.beginPath();ctx.moveTo(me.x,me.y);ctx.lineTo(wx,wy);ctx.stroke();
+    ctx.setLineDash([]);ctx.beginPath();ctx.arc(wx,wy,100,0,Math.PI*2);ctx.stroke();ctx.restore();
+  }
   ctx.beginPath();
   ctx.arc(g.relay.x, g.relay.y, 90, 0, Math.PI * 2);
   ctx.strokeStyle = g.control < 0 ? '#dfc594' : colors[g.control];
@@ -305,7 +340,7 @@ if (screen.getContext('webgl2',{antialias:true})) {
 screen.addEventListener('webglcontextlost',()=>{view(false);$('switch').hidden=true;});
 for(const button of document.querySelectorAll('[data-order]'))button.onclick=()=>api('order',{order:button.dataset.order,resume:1}).catch(fail);
 $('history').onclick=async()=>{try{const r=await fetch('api/fleet/history',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);$('history-results').textContent=d.rounds.length?d.rounds.map(x=>new Date(x.finishedAt).toLocaleString()+' · '+x.mode+' · '+x.score.join(' : ')+' · '+x.combatants+' combatants').join('\n'):'No completed rounds yet';}catch(e){fail(e)}};
-$('solo').onclick=()=>{if(seat||busy)return;localSession=localArmada({name:$('name').value,hull:$('hull').selectedIndex,fleetSize:$('fleet-size').value,mode:$('flight-mode').value});seat={id:0,code:'LOCAL'};activate();poll();};
+$('solo').onclick=()=>{if(seat||busy)return;if($('front-size').value==='max'){fail(Error('The 2,000-ship front requires an online host. Choose up to 12 sectors for solo.'));return;}localSession=localArmada({name:$('name').value,hull:$('hull').selectedIndex,fleetSize:$('fleet-size').value,front:$('front-size').value,mode:$('flight-mode').value});seat={id:0,code:'LOCAL'};activate();poll();};
 $('create').onclick = () => join().catch(fail);
 $('refresh').onclick = () => browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
 $('start').onclick = () => api('start').catch(fail);
@@ -330,7 +365,7 @@ for (const b of document.querySelectorAll('[data-key]')) {
 }
 onkeydown = (e) => {
   if (
-    game?.stage === 'battle' &&
+    game?.stage === 'battle' && $('flight-menu').hidden &&
     [
       'a',
       'w',
