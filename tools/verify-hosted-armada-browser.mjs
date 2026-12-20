@@ -1,6 +1,7 @@
 // Real Chromium integration: two isolated browser profiles share one hosted Armada.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -35,14 +36,17 @@ async function openBrowser(label){
 }
 
 let server,host,guest,state;
-try{
- state=await mkdtemp(join(tmpdir(),'ashen-hosted-state-'));
- server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ASHEN_MULTIPLAYER:'1',STATE_DIR:state},stdio:['ignore','pipe','inherit']});
- const address=await new Promise((resolve,reject)=>{
+async function launchServer(port='0'){
+ server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:port,ASHEN_MULTIPLAYER:'1',STATE_DIR:state},stdio:['ignore','pipe','inherit']});
+ return new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>reject(Error('Server not ready')),10000);
   server.stdout.on('data',data=>{const match=String(data).match(/http:\/\/127\.0\.0\.1:\d+/);if(match){clearTimeout(timer);resolve(match[0])}});
   server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'))});
  });
+}
+try{
+ state=await mkdtemp(join(tmpdir(),'ashen-hosted-state-'));
+ const address=await launchServer();
  [host,guest]=await Promise.all([openBrowser('host'),openBrowser('guest')]);
  for(const browser of [host,guest]){
   await browser.cdp('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
@@ -97,6 +101,24 @@ try{
  assert.equal(await guest.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id"),guestId);
  await host.wait(()=>host.evaluate("document.querySelector('#roster').textContent.includes('Ember Wing')&&!document.querySelector('#roster').textContent.includes('Ember Wing [AI relief]')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
 
+ // Kill the real authoritative host after a periodic checkpoint; reconnect the
+ // same two live pages without refreshing, rejoining, or resetting the round.
+ const hostId=await host.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id");
+ const checkpointPath=join(state,'fleet-rooms',room+'.json');
+ const readCheckpoint=async()=>JSON.parse(JSON.parse(await readFile(checkpointPath,'utf8')).payload);
+ const before=await wait(async()=>{const c=await readCheckpoint();return c.game.stage==='battle'&&c.game.tickId>=20&&c.game.time<119?c:null});
+ const exited=once(server,'exit');
+ server.kill('SIGKILL');await exited;
+ await Promise.all([host,guest].map(browser=>browser.wait(()=>browser.evaluate("document.querySelector('#connection').textContent.includes('reconnecting')"))));
+ assert.equal(await launchServer(new URL(address).port),address);
+ for(const [browser,id] of [[host,hostId],[guest,guestId]]){
+  await browser.wait(()=>browser.evaluate("document.querySelector('#connection').textContent==='Room "+room+"'&&document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')&&document.querySelector('#order-status').textContent.includes('Lantern order: siege')&&document.querySelector('#order-status').textContent.includes('Ember order: escort')&&Number(document.querySelector('#clock').textContent.match(/\\d+/)?.[0])<="+Math.ceil(before.game.time)));
+  assert.equal(await browser.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id"),id);
+ }
+ const after=await readCheckpoint();
+ assert.equal(after.roundId,before.roundId);
+ assert.ok(after.game.tickId>=before.game.tickId);
+ console.log('SIGKILL restart: both live browser pages reclaimed the same reserved ships and round; retained orders and advanced match clock.');
  await mkdir('qa-output',{recursive:true});
  for(const [label,browser] of [['host',host],['guest',guest]]){
   const capture=await browser.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});

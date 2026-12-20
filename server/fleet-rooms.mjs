@@ -1,19 +1,42 @@
 import {battleLedger,battleReceipt} from './battle-ledger.mjs';
+import {roomCheckpoints,tokenDigest} from './fleet-checkpoints.mjs';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { capacity, expand, frontPlan, frontSummary, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
-export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}) {
-  const ledger=battleLedger(historyDir);
+export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantBudget=2000}={}) {
+  const ledger=battleLedger(historyDir), checkpoints=roomCheckpoints(checkpointDir);
+  function prepareReceipt(room,code){
+    if(ledger&&room.game.stage==='finished')room.receipt??=battleReceipt(code,room.game,room.roundId,clock());
+  }
+  // Receipt identity must be checkpointed before writing the immutable ledger.
+  function checkpoint(room,code,now){
+    if(!checkpoints)return true;
+    try{prepareReceipt(room,code);checkpoints.save(code,room);room.lastCheckpoint=now;room.storageError=false;return true;}
+    catch(error){if(!room.storageError)console.error('Fleet checkpoint:',error.message);room.storageError=true;return false;}
+  }
   function persist(room,code){
     if(!ledger||room.game.stage!=='finished'||room.saved||room.saving)return;
-    room.receipt??=battleReceipt(code,room.game,room.roundId,Date.now());
+    if(room.storageError)return;
+    prepareReceipt(room,code);
+    if(checkpoints&&room.game.stage==='finished'&&!room.finishedCheckpoint){
+      if(!checkpoint(room,code,clock()))return;
+      room.finishedCheckpoint=true;
+    }
     room.saving=true;
     ledger.append(room.receipt).then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
   }
-  const rooms = new Map();
+  const rooms = new Map(checkpoints?.restore()??[]);
   // Pre-seeded AI ships consume simulation capacity even if nobody occupies
   // them. Limit aggregate allocation to prevent unbounded fronts on one host.
   const budget=Number.isSafeInteger(combatantBudget)&&combatantBudget>=6?combatantBudget:2000;
   const allocated=()=>[...rooms.values()].reduce((total,r)=>total+r.game.ships.length,0);
+  if(allocated()>budget)throw Error('Restored rooms exceed host combatant budget');
+  for(const [code,room] of rooms){
+    const now=clock();
+    room.lastTick=now;room.lastCheckpoint=now;
+    for(const p of room.members.values()){p.lastInput=now-751;p.seen=Math.min(now,p.seen);}
+    updatePresence(room,now);
+    if(!checkpoint(room,code,now))throw Error('Could not checkpoint restored room');
+  }
   function commanders(room) {
     const ids=[null,null];
     for(const id of room.members.keys()){
@@ -35,14 +58,16 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
   }
   // A lease reserves the vessel; control is a shorter, input-driven heartbeat.
   function updatePresence(room,now){
+    let expired=false;
     for(const [id,p] of room.members){
-      if(now-p.seen>45000){release(room,id);continue;}
+      if(now-p.seen>45000){release(room,id);expired=true;continue;}
       if(room.game.stage==='battle'&&now-p.lastInput>750){
         const ship=room.game.ships[id];
         ship.input=null;
         ship.relief=true;
       }
     }
+    return expired;
   }
   function reclaimPilot(ship,member,now){
     member.lastInput=now;
@@ -55,15 +80,20 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
   const timer = setInterval(() => {
     const now = clock();
     for (const [code, r] of rooms) {
-      persist(r,code);
-      updatePresence(r,now);
+      // Pause a faulted room until its state can be saved again.
+      if(r.storageError&&!checkpoint(r,code,now))continue;
+      if(updatePresence(r,now)&&!checkpoint(r,code,now))continue;
       persist(r,code);
       if (!r.members.size) {
-        if(ledger&&r.game.stage==='finished'&&!r.saved&&!r.saveError)continue;
+        if(ledger&&r.game.stage==='finished'&&!r.saved&&(checkpoints||!r.saveError))continue;
+        try{checkpoints?.remove(code);}catch(error){console.error('Fleet checkpoint removal:',error.message);continue;}
         rooms.delete(code);
         continue;
       }
-      if (r.game.stage !== 'battle') continue;
+      if (r.game.stage !== 'battle') {
+        if(checkpoints&&now-r.lastCheckpoint>=1000)checkpoint(r,code,now);
+        continue;
+      }
       // Recover delayed ticks without allowing a stalled room to monopolize the process.
       r.lastTick = Math.max(now - 250, r.lastTick);
       while (r.lastTick + 50 <= now) {
@@ -72,6 +102,7 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
       }
       r.views = null;
       persist(r,code);
+      if(checkpoints&&now-r.lastCheckpoint>=1000)checkpoint(r,code,now);
     }
   }, 50);
   timer.unref();
@@ -136,7 +167,9 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
     }
     if (!r) return reply(404, { error: 'Room closed' });
     const now=clock();
-    updatePresence(r,now);
+    const unavailable=()=>reply(503,{error:'Room checkpoint unavailable; retry shortly'});
+    if(r.storageError)return unavailable();
+    if(updatePresence(r,now)&&!checkpoint(r,code,now))return unavailable();
     const g = r.game;
     if (action === 'create' || action === 'join') {
       if(preferred!==null&&preferred>=g.relays.length)return reply(400,{error:'Entry sector is outside this front'});
@@ -149,8 +182,9 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
       const s = g.ships.find(s=>eligible(s)&&s.hp>0)||g.ships.find(eligible);
       if (!s) return reply(409, { error: preferred===null?'Room full':'No AI vessel available in that sector. Choose another or automatic entry.' });
       const token = randomBytes(24).toString('hex');
-      r.tokens.set(token, s.id);
-      r.members.set(s.id, { token, seen: now, lastInput: now });
+      const hashed=tokenDigest(token);
+      r.tokens.set(hashed, s.id);
+      r.members.set(s.id, { token:hashed, seen: now, lastInput: now });
       s.bot = false;
       delete s.relief;
       delete s.role;
@@ -159,12 +193,13 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
       s.nextHull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
       if (g.stage === 'lobby') spawn(s);
       r.views = null;
+      if(!checkpoint(r,code,now))return unavailable();
       return reply(200, { code, token, id: s.id });
     }
     if (!['start', 'leave', 'input','order'].includes(action))
       return reply(400, { error: 'Unknown room command' });
     const auth = req.headers.authorization;
-    const id = auth?.startsWith('Bearer ') ? r.tokens.get(auth.slice(7)) : undefined;
+    const id = auth?.startsWith('Bearer ') ? r.tokens.get(tokenDigest(auth.slice(7))) : undefined;
     const p = r.members.get(id);
     if (!p) return reply(403, { error: 'Seat expired' });
     p.seen = now;
@@ -172,6 +207,7 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
     if (action === 'leave') {
       persist(r,code);
       release(r, id);
+      if(!checkpoint(r,code,now))return unavailable();
       return reply(200, {});
     }
     if (action === 'start' && id !== host)
@@ -188,10 +224,11 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
       }
       if(commanders(r)[g.ships[id].team]!==id)return reply(403,{error:'Active faction commander required'});
       g.orders[g.ships[id].team]=order;
+      if(!checkpoint(r,code,now))return unavailable();
     }
     if (action === 'start' && g.stage !== 'battle') {
       if(g.stage==='finished'&&ledger&&!r.saved){persist(r,code);return reply(409,{error:'Battle result not yet stored'});}
-      r.roundId=randomUUID();r.receipt=null;r.saved=false;r.saveError=false;
+      r.roundId=randomUUID();r.receipt=null;r.saved=false;r.saveError=false;r.finishedCheckpoint=false;
       const ships = g.ships;
       r.lastTick = now;
       const fresh = match(g.sectorSize,g.mode);
@@ -204,6 +241,7 @@ export function fleetService({historyDir,clock=Date.now,combatantBudget=2000}={}
         s.kills = 0;
       }
       updatePresence(r,now);
+      if(!checkpoint(r,code,now))return unavailable();
     }
     if (action === 'input') {
       const pilot=g.ships[id];

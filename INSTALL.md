@@ -58,6 +58,12 @@ For two devices on a LAN, start with `HOST=0.0.0.0 npm start` and visit the
 host computer's LAN address on port 4178 before copying the invitation.
 For hosted play, run one instance of the included Node container with HTTPS
 in front of its HTTP port. It accepts the hosting provider's PORT variable.
-Rooms are in memory and end when the server restarts. A browser tab can reclaim
-its seat on reload within 45 seconds. Static hosting and the standalone HTML
-support the solo game. Fleet battles require the running Node server.
+For restart recovery, run `npm run multiplayer` and mount a private persistent
+volume at `STATE_DIR` (defaults to `./state`). Keep exactly one process writing
+that directory. Live room checkpoints preserve the last saved battle, faction
+orders and reserved vessels; a browser can reclaim its seat using its current
+token within 45 seconds, including server downtime. Battle time does not advance
+while the process is stopped. Normal `npm start` without `ASHEN_MULTIPLAYER=1`
+keeps rooms in memory. Static hosting and standalone HTML support solo play.
+Fleet battles require the running Node server. See DEVELOPMENT.md for
+checkpoint limits, recovery behavior and verification.
