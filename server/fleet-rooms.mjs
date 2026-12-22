@@ -2,10 +2,11 @@ import {battleLedger,battleReceipt} from './battle-ledger.mjs';
 import {roomCheckpoints,tokenDigest} from './fleet-checkpoints.mjs';
 import { randomBytes,randomUUID } from 'node:crypto';
 import { capacity, expand, frontPlan, frontSummary, indexBySector, match, sectorOf, spawn, tick } from './fleet-match.mjs';
-export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantBudget=2000}={}) {
+import {deployStrategicReserve} from '../dist/war-campaign.mjs';
+export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantBudget=2000,settleBattle,reserve}={}) {
   const ledger=battleLedger(historyDir), checkpoints=roomCheckpoints(checkpointDir);
   function prepareReceipt(room,code){
-    if(ledger&&room.game.stage==='finished')room.receipt??=battleReceipt(code,room.game,room.roundId,clock());
+    if(ledger&&room.game.stage==='finished')room.receipt??=battleReceipt(code,room.game,room.roundId,clock(),room.theater??null);
   }
   // Receipt identity must be checkpointed before writing the immutable ledger.
   function checkpoint(room,code,now){
@@ -22,7 +23,8 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       room.finishedCheckpoint=true;
     }
     room.saving=true;
-    ledger.append(room.receipt).then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle receipt:',error.message)}).finally(()=>{room.saving=false});
+    ledger.append(room.receipt).then(()=>room.theater==null||!settleBattle?null:settleBattle(room.receipt))
+      .then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle settlement:',error.message)}).finally(()=>{room.saving=false});
   }
   const rooms = new Map(checkpoints?.restore()??[]);
   // Pre-seeded AI ships consume simulation capacity even if nobody occupies
@@ -134,7 +136,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
         [...rooms].map(([code, r]) => ({
           code,
           seats: r.members.size, capacity,
-          stage: r.game.stage, combatants:r.game.ships.length, sectors:r.game.relays.length
+          stage: r.game.stage, combatants:r.game.ships.length, sectors:r.game.relays.length,theater:r.theater??null
         }))
       );
     if (req.method !== 'POST') return reply(405, { error: 'POST required' });
@@ -149,7 +151,10 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       action = q.get('action');
     const deploy=q.get('deploySector');
     const preferred=deploy==null||deploy===''?null:Number(deploy)-1;
+    const selectedTheater=q.get('theater');
+    const theater=selectedTheater==null||selectedTheater===''?null:Number(selectedTheater);
     if((action==='create'||action==='join')&&preferred!==null&&(!Number.isInteger(preferred)||preferred<0))return reply(400,{error:'Choose a valid entry sector'});
+    if(action==='create'&&theater!==null&&(!Number.isInteger(theater)||theater<0||theater>=4))return reply(400,{error:'Choose a valid campaign theater'});
     let code = q.get('room'),
       r = rooms.get(code);
     if (action === 'create') {
@@ -162,7 +167,8 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       if(preferred!==null&&preferred>=Math.ceil(plan.combatants/plan.density))return reply(400,{error:'Entry sector is outside this front'});
       if(allocated()+plan.combatants>budget)return reply(503,{error:'Host combatant budget reached. Choose a smaller front or try later.'});
       const game = match(density,q.get('mode'),front);
-      r = { game, roundId:randomUUID(), tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
+      if(game.mode==='armada'&&theater!==null)deployStrategicReserve(game,reserve?.(theater));
+      r = { game,theater, roundId:randomUUID(), tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
     if (!r) return reply(404, { error: 'Room closed' });
@@ -233,6 +239,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       r.lastTick = now;
       const fresh = match(g.sectorSize,g.mode);
       while (fresh.ships.length < ships.length) expand(fresh);
+      if(fresh.mode==='armada'&&r.theater!==null)deployStrategicReserve(fresh,reserve?.(r.theater));
       Object.assign(g, fresh, { ships, stage: 'battle' });
       r.views = null;
       for (const s of ships) {
@@ -270,8 +277,9 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
     };
     const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
     return reply(200, { host, commanders:commanders(r), game: {
-      stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,
+      stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,theater:r.theater??null,
       mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
+      campaign:r.theater==null?'practice':'strategic',
       sector, sectors: g.relays.length, pilots: r.members.size, reliefPilots: [...r.members.keys()].filter(id=>g.ships[id].relief).length, fleetSize: g.sectorSize, combatants: g.ships.length,
       front:r.views.front,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
@@ -279,3 +287,4 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
     }});
   };
 }
+

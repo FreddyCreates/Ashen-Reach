@@ -28,6 +28,8 @@
       >
       <label>Battle density <select id="fleet-size"><option value="6">Skirmish · 6</option><option value="12">Fleet · 12</option><option value="24" selected>Armada · 24</option></select></label>
       <label>Battlefront <select id="front-size"><option value="1">Local engagement · 1 sector</option><option value="4">Task force · 4 sectors</option><option value="12">Campaign front · 12 sectors</option><option value="max">Grand front · 2,000 ships (hosted)</option></select></label>
+      <label>Campaign theater <select id="theater"><option value="">Practice battle · no territorial change</option><option value="0">Aurelia orbit</option><option value="1">Nacre orbit</option><option value="2">Veyra orbit</option><option value="3">Orison orbit</option></select></label>
+      <p id="campaign-status">Strategic state loads from the hosted universe. Decisive victories claim the selected world; destroyed capital ships remain unavailable there until rebuilt.</p>
       <label>Online entry sector (optional) <input id="deploy-sector" type="number" min="1" max="334" step="1" placeholder="Automatic" /></label>
       <label>Flight engine <select id="flight-mode"><option value="armada">3D Armada</option><option value="classic">Classic relay</option></select></label>
       <div>
@@ -70,3 +72,4 @@
   </main>
   <script type="module" src="./fleet-ui.mjs"></script>
 </html>
+

@@ -10,7 +10,7 @@ function press(key) {
 }
 const keys = new Set(),
   colors = ['#70e6e1', '#ff996d'],
-  factions = ['Lantern', 'Ember'];
+  factions = ['Lantern', 'Ember'],theaterNames=['Aurelia','Nacre','Veyra','Orison'];
 const images = [0, 1, 2].map((i) => {
   const im = new Image();
   im.src = 'art/flight-' + i + '.webp';
@@ -67,7 +67,7 @@ async function browse() {
   for (const r of rooms) {
     const btn = document.createElement('button');
     btn.textContent =
-      'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage + (r.combatants?' · '+r.combatants+' ships / '+r.sectors+' sectors':'');
+      'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage + (r.theater==null?' · practice':' · '+theaterNames[r.theater]+' orbit') + (r.combatants?' · '+r.combatants+' ships / '+r.sectors+' sectors':'');
     btn.disabled = r.seats >= r.capacity;
     btn.onclick = () => join(r.code).catch(fail);
     $('rooms').append(btn);
@@ -76,6 +76,17 @@ async function browse() {
     $('rooms').textContent =
       'No open rooms. Host a battle to fly with AI wingmates.';
 }
+async function refreshCampaign(){
+  const selected=$('theater').value;
+  if(selected===''){$('campaign-status').textContent='Practice battle · no territorial change';return;}
+  try{
+    const response=await fetch('api/campaign',{cache:'no-store'}),data=await response.json();
+    if(!response.ok)throw Error(data.error);
+    const world=data.worlds[Number(selected)],owner=world.control==null?'unclaimed':factions[world.control];
+    $('campaign-status').textContent=world.name+' orbit · '+owner+' control · capital replacements queued '+world.replacementQueue.join(' / ')+' · repair parts needed '+world.repairPartsNeeded.join(' / ');
+  }catch{$('campaign-status').textContent='Campaign persistence requires the hosted multiplayer server.';}
+}
+$('theater').onchange=refreshCampaign;
 async function join(code) {
   if (busy || seat) return;
   busy = true;
@@ -86,7 +97,7 @@ async function join(code) {
         room: code || '',
         name: $('name').value,
         hull: $('hull').selectedIndex,
-        fleetSize: $('fleet-size').value, front:$('front-size').value, deploySector:$('deploy-sector').value, mode:$('flight-mode').value
+        fleetSize: $('fleet-size').value, front:$('front-size').value, deploySector:$('deploy-sector').value, mode:$('flight-mode').value,theater:$('theater').value
       },
       null
     );
@@ -238,11 +249,12 @@ function render() {
     if (me.nextHull != null && me.nextHull !== me.hull)
       $('status').textContent += ' · Next launch: ' + hullNames[me.nextHull];
   }
+  $('status').textContent+=' · '+(g.theater==null?'Practice':theaterNames[g.theater]+' campaign');
   $('command-controls').hidden=!live||g.mode!=='armada'||commanders[me.team]!==seat.id;
   if(g.mode==='armada')$('order-status').textContent=factions.map((name,index)=>name+' order: '+g.orders[index]).join(' · ');
   if(g.stage==='finished')$('status').textContent+=' · History: '+g.history;
   $('flight-controls').hidden=!live||g.mode!=='armada';
-  $('capital-status').textContent=g.mode==='armada'?g.capitals.map(c=>factions[c.team]+' capital '+Math.ceil(c.hp)+'/'+c.maxHp).join('  /  '):'';
+  $('capital-status').textContent=g.mode==='armada'?g.capitals.map(c=>factions[c.team]+' capital '+(c.deployed===false?'awaiting replacement':Math.ceil(c.hp)+'/'+c.maxHp)).join('  /  '):'';
   if(live&&g.mode==='armada')$('status').textContent+=' · ALT '+Math.round(me.z)+' m · SPD '+Math.round(Math.hypot(me.vx,me.vy,me.vz))+' m/s';
   $('roster').textContent = g.ships
     .map((s) => s.name + (s.bot ? ' [AI]' : s.id === me.id ? ' [you]' : '') + (s.relief ? ' [AI relief]' : ''))
@@ -339,7 +351,7 @@ if (screen.getContext('webgl2',{antialias:true})) {
 }
 screen.addEventListener('webglcontextlost',()=>{view(false);$('switch').hidden=true;});
 for(const button of document.querySelectorAll('[data-order]'))button.onclick=()=>api('order',{order:button.dataset.order,resume:1}).catch(fail);
-$('history').onclick=async()=>{try{const r=await fetch('api/fleet/history',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);$('history-results').textContent=d.rounds.length?d.rounds.map(x=>new Date(x.finishedAt).toLocaleString()+' · '+x.mode+' · '+x.score.join(' : ')+' · '+x.combatants+' combatants').join('\n'):'No completed rounds yet';}catch(e){fail(e)}};
+$('history').onclick=async()=>{try{const r=await fetch('api/fleet/history',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error);$('history-results').textContent=d.rounds.length?d.rounds.map(x=>new Date(x.finishedAt).toLocaleString()+' · '+x.mode+(x.theater==null?' · practice':' · '+theaterNames[x.theater])+' · '+x.score.join(' : ')+' · '+x.combatants+' combatants').join('\n'):'No completed rounds yet';}catch(e){fail(e)}};
 $('solo').onclick=()=>{if(seat||busy)return;if($('front-size').value==='max'){fail(Error('The 2,000-ship front requires an online host. Choose up to 12 sectors for solo.'));return;}localSession=localArmada({name:$('name').value,hull:$('hull').selectedIndex,fleetSize:$('fleet-size').value,front:$('front-size').value,mode:$('flight-mode').value});seat={id:0,code:'LOCAL'};activate();poll();};
 $('create').onclick = () => join().catch(fail);
 $('refresh').onclick = () => browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
@@ -392,9 +404,11 @@ try {
 if (seat && (!invite || invite === seat.code)) activate();
 else {
   seat = null;
+  refreshCampaign();
   browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
   if (invite) {
     $('create').textContent = 'Join invited battle';
     $('create').onclick = () => join(invite).catch(fail);
   }
 }
+

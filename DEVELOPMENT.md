@@ -58,3 +58,14 @@ A playtest agent and an in-world pilot have different jobs. A playtest agent rec
 | Offline continuity | Test restart, device clock changes, repeated replay and 72-hour disconnection with the same initial state. Record catch-up time, divergence and resource use. |
 | External services | Device accounts, telecom access and external spending require separate service adapters and budgets. The local game loop uses only in-game assets. |
 
+## Persistent orbital campaign
+
+Hosted 3D Armada rooms may now select Aurelia, Nacre, Veyra or Orison as a strategic theater. A completed immutable battle receipt records the theater, winner, fighter losses and only capital ships that were actually deployed. The shared campaign applies each receipt once. The latest decisive receipt controls that world's orbit; a draw records its losses without flipping ownership. Ordering is deterministic by completion time and receipt ID, so replay after a crash reaches the same strategic state.
+
+Destroyed capitals enter a replacement queue. The next hosted Armada battle at that world starts without those ships; their server simulation entities are marked undeployed and cannot provide support fire or be counted as newly destroyed. The campaign API is read-only at `/api/campaign`. Client POSTs cannot forge ownership. Practice battles and local solo play do not change shared territory.
+
+Run `node --test test/war-campaign.mjs`. The test completes the actual Armada simulation, settles its authoritative receipt, restarts the campaign service, reads the HTTP campaign view, rejects a forged write and starts the next hosted room with the missing capital. `npm test` and the release smoke check cover the complete regression set.
+
+Current limit: replacement queues expose the required parts but shipyards do not consume civilian inventory yet, so lost capitals remain unavailable. This is single-host persistence, not a distributed galaxy. A physical browser playthrough and headset/GPU validation remain separate gates.
+
+

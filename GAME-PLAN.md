@@ -173,3 +173,9 @@ Ship an offline-capable premium game first; optional online sectors and substant
 1.0: content-complete, optimized, accessible, certified and commercially packaged. Milestone numbers are proposals, not dates or release claims.
 
 The standard is a finished interaction, not a feature name. Every new system must improve the same playable universe.
+
+### Connected orbital war — implemented foundation
+
+The first persistent warfare bridge is now in the hosted universe: captains choose a founding-world theater, the authoritative finished battle controls that world's orbit, casualties survive the match, and destroyed capital ships are absent from the next battle there. The server replays immutable battle receipts after a restart and rejects client-authored campaign writes. This makes fleet combat affect the same ongoing world instead of resetting to an isolated scene.
+
+Next production slice: connect each replacement queue to conserved parts in the civilian freight economy, let AI freighters route toward damaged shipyards, and reintroduce rebuilt capitals only after parts and construction time are actually spent. After that, territorial control should gate mining licenses, station services and campaign contracts. VR remains an alternate cockpit and input surface over the same authoritative simulation; it must never fork physics, inventory or campaign state.

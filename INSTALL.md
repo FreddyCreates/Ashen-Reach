@@ -67,3 +67,11 @@ while the process is stopped. Normal `npm start` without `ASHEN_MULTIPLAYER=1`
 keeps rooms in memory. Static hosting and standalone HTML support solo play.
 Fleet battles require the running Node server. See DEVELOPMENT.md for
 checkpoint limits, recovery behavior and verification.
+
+For a persistent campaign, use the same `npm run multiplayer` launch, choose a
+named campaign theater in Relay War, and finish the match. `/api/campaign`
+reports orbital ownership, casualties and capital replacement queues. Practice
+battles and solo play do not mutate shared territory. Capital rebuilding is not
+yet connected to the freight inventory, so a destroyed strategic capital remains
+unavailable in later battles at that world in this version.
+
