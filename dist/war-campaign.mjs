@@ -7,7 +7,7 @@ const validPair=value=>Array.isArray(value)&&value.length===2&&value.every(isCou
 
 function worldState(id){
   return {id,name:theaters[id],control:null,lastBattle:null,wins:[0,0],draws:0,
-    capitalLosses:[0,0],fighterLosses:[0,0],replacementQueue:[0,0]};
+    capitalLosses:[0,0],fighterLosses:[0,0],replacementQueue:[0,0],rebuilt:[0,0],yardParts:0};
 }
 
 export function newCampaign(){
@@ -27,7 +27,14 @@ export function validCampaign(state){
   return state.worlds.every((world,id)=>world&&world.id===id&&world.name===theaters[id]&&
     (world.control===null||validTeam(world.control))&&validLastBattle(world.lastBattle)&&
     validPair(world.wins)&&isCount(world.draws)&&validPair(world.capitalLosses)&&
-    validPair(world.fighterLosses)&&validPair(world.replacementQueue));
+    validPair(world.fighterLosses)&&validPair(world.replacementQueue)&&validPair(world.rebuilt)&&isCount(world.yardParts));
+}
+
+export function migrateCampaign(value){
+  if(!value||value.schema!==campaignSchema||!Array.isArray(value.worlds))return value;
+  const next=structuredClone(value);
+  for(const world of next.worlds){world.rebuilt??=[0,0];world.yardParts??=0;}
+  return next;
 }
 
 function later(receipt,previous){
@@ -87,8 +94,48 @@ export function deployStrategicReserve(game,reserve){
   return game;
 }
 
+export const capitalRepairParts=2;
+
+export function receiveRepairParts(state,theater,units){
+  if(!validCampaign(state)||!Number.isInteger(theater)||!state.worlds[theater]||!isCount(units))return 0;
+  const world=state.worlds[theater];
+  const required=Math.max(0,world.replacementQueue.reduce((sum,count)=>sum+count,0)*capitalRepairParts-world.yardParts);
+  const accepted=Math.min(required,units);
+  world.yardParts+=accepted;
+  if(accepted)state.revision++;
+  return accepted;
+}
+
+export function repairCampaign(state,markets){
+  if(!validCampaign(state)||!Array.isArray(markets))return false;
+  let changed=false;
+  for(const world of state.worlds){
+    const market=markets[world.id];
+    if(!market||!isCount(market.consumed)||world.yardParts<capitalRepairParts)continue;
+    const first=(world.rebuilt[0]+world.rebuilt[1])%2;
+    const team=world.replacementQueue[first]>0?first:world.replacementQueue[1-first]>0?1-first:null;
+    if(team===null)continue;
+    world.yardParts-=capitalRepairParts;
+    market.consumed+=capitalRepairParts;
+    world.replacementQueue[team]--;
+    world.rebuilt[team]++;
+    state.revision++;
+    changed=true;
+  }
+  return changed;
+}
+
+export function repairDemand(state,theater,partsStock=0){
+  if(!validCampaign(state)||!Number.isInteger(theater)||!state.worlds[theater])return 0;
+  const world=state.worlds[theater];
+  const required=world.replacementQueue.reduce((sum,count)=>sum+count,0)*capitalRepairParts;
+  return Math.max(0,required-world.yardParts);
+}
+
 export function campaignView(state){
   if(!validCampaign(state))throw Error('Invalid strategic campaign');
   return {schema:state.schema,revision:state.revision,powers:[...powers],
-    worlds:state.worlds.map(world=>({...world,repairPartsNeeded:world.replacementQueue.map(n=>n*2)}))};
+    worlds:state.worlds.map(world=>({...world,repairPartsNeeded:world.replacementQueue.map(n=>n*capitalRepairParts),
+      yardPartsNeeded:Math.max(0,world.replacementQueue.reduce((sum,count)=>sum+count,0)*capitalRepairParts-world.yardParts)}))};
 }
+

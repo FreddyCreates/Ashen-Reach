@@ -70,8 +70,13 @@ checkpoint limits, recovery behavior and verification.
 
 For a persistent campaign, use the same `npm run multiplayer` launch, choose a
 named campaign theater in Relay War, and finish the match. `/api/campaign`
-reports orbital ownership, casualties and capital replacement queues. Practice
-battles and solo play do not mutate shared territory. Capital rebuilding is not
-yet connected to the freight inventory, so a destroyed strategic capital remains
-unavailable in later battles at that world in this version.
+reports orbital ownership, casualties, replacement queues, parts held at each
+shipyard and completed rebuilds. Practice battles and solo play do not mutate
+shared territory. When a strategic capital is destroyed, the Tavi Chen AI
+freighter routes actual parts stock to the damaged world. The shipyard consumes
+two delivered parts and rebuilds one capital per 30-second traffic tick; that
+capital returns in the next hosted battle. The hosted server persists freight
+and campaign changes together. This remains a shared single-host campaign, not
+a distributed server cluster.
+
 

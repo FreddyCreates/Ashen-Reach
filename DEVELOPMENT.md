@@ -64,8 +64,11 @@ Hosted 3D Armada rooms may now select Aurelia, Nacre, Veyra or Orison as a strat
 
 Destroyed capitals enter a replacement queue. The next hosted Armada battle at that world starts without those ships; their server simulation entities are marked undeployed and cannot provide support fire or be counted as newly destroyed. The campaign API is read-only at `/api/campaign`. Client POSTs cannot forge ownership. Practice battles and local solo play do not change shared territory.
 
-Run `node --test test/war-campaign.mjs`. The test completes the actual Armada simulation, settles its authoritative receipt, restarts the campaign service, reads the HTTP campaign view, rejects a forged write and starts the next hosted room with the missing capital. `npm test` and the release smoke check cover the complete regression set.
+Run `node --test test/war-campaign.mjs`. The tests complete the actual Armada simulation, settle its authoritative receipt, restart the campaign service, read the HTTP campaign view, reject a forged write, and start the next hosted room with the missing capital. They then advance the real civilian traffic loop until Tavi Chen carries conserved parts from a supplier to the damaged shipyard. Two delivered parts rebuild one capital on a traffic tick, and the following hosted battle deploys that capital at full health. The tests also verify inventory conservation and migration from the older separate campaign checkpoint. `npm test` and the release smoke check cover the complete regression set.
 
-Current limit: replacement queues expose the required parts but shipyards do not consume civilian inventory yet, so lost capitals remain unavailable. This is single-host persistence, not a distributed galaxy. A physical browser playthrough and headset/GPU validation remain separate gates.
+Civilian stock, cargo, shipyard inventory, replacement queues and completed rebuilds now share one atomically replaced universe checkpoint. This prevents a crash between delivery and campaign settlement from duplicating or losing parts. Rebuilding is deterministic and limited to one capital per world per 30-second traffic tick after the required parts arrive.
+
+Current limit: this is single-host persistence, not a distributed galaxy. Parts use the existing neutral freight economy rather than faction-owned supply networks, and shipyards are not yet vulnerable to blockade or raids. A physical browser playthrough and headset/GPU validation remain separate gates.
+
 
 

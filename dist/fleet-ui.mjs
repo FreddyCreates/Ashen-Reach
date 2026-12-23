@@ -83,7 +83,7 @@ async function refreshCampaign(){
     const response=await fetch('api/campaign',{cache:'no-store'}),data=await response.json();
     if(!response.ok)throw Error(data.error);
     const world=data.worlds[Number(selected)],owner=world.control==null?'unclaimed':factions[world.control];
-    $('campaign-status').textContent=world.name+' orbit · '+owner+' control · capital replacements queued '+world.replacementQueue.join(' / ')+' · repair parts needed '+world.repairPartsNeeded.join(' / ');
+    $('campaign-status').textContent=world.name+' orbit · '+owner+' control · capital replacements queued '+world.replacementQueue.join(' / ')+' · yard parts '+world.yardParts+' / '+(world.yardParts+world.yardPartsNeeded)+' · rebuilt '+world.rebuilt.join(' / ');
   }catch{$('campaign-status').textContent='Campaign persistence requires the hosted multiplayer server.';}
 }
 $('theater').onchange=refreshCampaign;
@@ -411,4 +411,5 @@ else {
     $('create').onclick = () => join(invite).catch(fail);
   }
 }
+
 
