@@ -1,3 +1,7 @@
+import {fleetSortieUrl} from './campaign-sortie.mjs';
+import {createEncounter,encounterRange,stepEncounter} from './world-encounter.mjs';
+import {drawWorldOrbit} from './world-orbit-view.mjs';
+import {bindStick,combineAxis} from './touch-flight.mjs';
 import {freightPlaytest,downloadFreightReport} from './freight-playtest.mjs';
 import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome,relaySpirit,relayGuidance} from './convoy-defense.mjs';
 import {dispatchState,loadDispatch} from './first-dispatch.mjs';
@@ -6,7 +10,7 @@ import {crossWormhole,wormholeAvailable} from './wormhole-navigation.mjs';
 import {WarClient} from './war-client.mjs';
 import {FACTIONS,rallyFor} from './warfront-geography.mjs';
 import {catalog,restoreArmory,purchase,equip,shipWeapon,groundWeapon,armorAbsorb} from './armory.mjs';
-import {createExpedition,stepExpedition,fireGround,interactGround,settleExpedition} from './surface-expedition.mjs';
+import {createExpedition,stepExpedition,fireGround,reloadExpedition,expeditionWeapon,interactGround,settleExpedition} from './surface-expedition.mjs';
 import {drawSurface} from './surface-expedition-view.mjs';
 import {renderCockpit} from './cockpit-interior.mjs';
 import {harborFor,harborStatus,requestApproach,advanceApproach,dockHarbor,restoreHarbor} from './hearth-harbor.mjs';
@@ -35,6 +39,7 @@ let save={ship:0,sector:0,claims:[]};
 try{const v=JSON.parse(localStorage.getItem(key));if(v&&ships[v.ship]&&Number.isSafeInteger(v.sector)&&v.sector>=0&&Array.isArray(v.claims))save={convoySecured:v.convoySecured===true,ship:v.ship,sector:v.sector,claims:v.claims.filter(Number.isSafeInteger)}}catch{}
 function persist(){try{localStorage.setItem(key,JSON.stringify(save))}catch{tell('Storage unavailable. This voyage lasts for this session.')}}
 let tick=cycle(),sector=Math.min(save.sector,frontier(tick)-1),g={impacts:[],ship:save.ship,mode:'hangar',world:world(sector,tick),x:0,z:2,bank:0,spirit:0,enemies:[],shots:[],hp:ships[save.ship].hull};
+let groundFireLatch=false;
 let keys=new Set(),axis=[0,0],finger=null,overlay=true,fire=0,recharge=0,enemyFire=1,spiritFire=0,clock=0,notice=0,page=0;
 
 // Initialize AI Harness and make accessible globally for AI agents
@@ -59,7 +64,7 @@ const isHeld=key=>{
  for(const b of buttonFlightHolds.keys())if(b.dataset.flightKey===key)return true;
  return false;
 };
-function stop(){if(document.pointerLockElement)document.exitPointerLock?.();keys.clear();buttonFlightHolds.clear();axis=[0,0];finger=null;const s=$('stick');if(s&&s.firstElementChild)s.firstElementChild.style.transform=''}
+function stop(){groundFireLatch=false;if(typeof clearSteer==='function')clearSteer();if(document.pointerLockElement)document.exitPointerLock?.();keys.clear();buttonFlightHolds.clear();axis=[0,0];finger=null;const s=$('stick');if(s&&s.firstElementChild)s.firstElementChild.style.transform=''}
 let focusPending=false;
 function focusAfterTransition(){
  const active=document.activeElement;
@@ -76,6 +81,7 @@ function focusAfterTransition(){
  });
 }
 function panel(title,body,options){
+ document.body.classList.remove('world-flight','journey-tools-open','ground-combat');
  focusAfterTransition();document.querySelector('.chart-search')?.remove();stop();
  $('panel').classList.remove('fleet-selector','campaign-brief','dispatch-board');
  $('panel').querySelector('small').textContent='SPIRIT FLEET';$('feedback').textContent='';
@@ -88,6 +94,7 @@ const hullNotes=[
  'Broad engine nacelles and layered armor give the frigate its heavy profile.',
  'Forward-swept vanes frame the cutter’s resonator. Its spirit recharges in thirteen seconds.'
 ];
+function openFleetSortie(){save.ship=g.ship;save.sector=sector;persist();location.assign(fleetSortieUrl(sector,g.ship));}
 function hangar(){
  g.mode='hangar';g.enemies=[];g.shots=[];g.spirit=0;
  const ship=ships[g.ship];
@@ -101,7 +108,9 @@ function hangar(){
  }
  $('choices').append(pick);
  const dispatch=dispatchState(ledger);
- button('WARFRONT · Faction assault',()=>{save.ship=g.ship;persist();launch();warfront()},$('choices')).classList.add('primary-dispatch');
+ button('Launch into open space',()=>{save.ship=g.ship;persist();launch()},$('choices')).classList.add('primary-dispatch');
+ button('WARFRONT · Faction assault',()=>{save.ship=g.ship;persist();launch();warfront()},$('choices'));
+ if(location.protocol.startsWith('http'))button('Armada · Fleet warfare',openFleetSortie,$('choices'));
  const intro=document.createElement('p');intro.className='first-dispatch-intro';
  intro.textContent=dispatch==='complete'?'Dispatch delivered. Your ship, your route.':'Enter the faction war, fight hostile patrols, or take an optional freight job.';
  $('choices').append(intro);
@@ -163,7 +172,7 @@ function firstDispatch(message=''){
  }
  $('choices').prepend(list);
 }
-function flightHelp(){return overlay?'':g.mode==='surface'&&war?'W/S · Move  A/D · Aim  Space · Fire  F · Loot':g.mode==='surface'?'W/S · Walk  A/D · Turn  Space · Fire  F · Collect':g.mode==='journey'?'W/S · Drive　 A/D · Turn　 I/K · Pitch　 U/J · Lift　 F · Bearing　 V · Cam':g.mode==='survey'?'W/S · Thrust　 A/D · Turn　 U/J · Climb / descend　 F · Orbit　 V · Cam':g.mode==='navigation'?'W/S · Prograde / retrograde　 A/D · Radial burn　 F · Patrol':g.mode==='deck'?'WASD / arrows · Walk　 Drag · Look　 F · Helm':'WASD / arrows · Fly　 Space · Fire　 E · Spirit　 F · Claim　 V · Cam'}
+function flightHelp(){return overlay?'':g.mode==='surface'&&war?'W/S · Move  A/D · Aim  Space · Fire  R · Reload  F · Loot':g.mode==='surface'?'W/S · Walk  A/D · Turn  Space · Fire  R · Reload  F · Collect':g.mode==='journey'?'W/S · Drive　 A/D · Turn　 I/K · Pitch　 U/J · Lift　 F · Bearing　 V · Cam':g.mode==='survey'?'W/S · Thrust　 A/D · Turn　 U/J · Climb / descend　 F · Orbit　 V · Cam':g.mode==='navigation'?'W/S · Prograde / retrograde　 A/D · Radial burn　 F · Patrol':g.mode==='deck'?'WASD / arrows · Walk　 Drag · Look　 F · Helm':'WASD / arrows · Fly　 Space · Fire　 E · Spirit　 F · Claim　 V · Cam'}
 function unpause(){focusAfterTransition();document.querySelector('.chart-search')?.remove();stop();overlay=false;$('panel').hidden=true;$('controls').hidden=false;label('help',flightHelp());actions()}
 function deck(){g.yaw=0;g.pitch=-.02;g.mode='deck';boardNavigator(g.crew,g.ship);receipt('Boarded vessel');g.x=0;g.z=4;g.shots=[];g.enemies=[];g.spirit=0;unpause();tell('Walk forward to the illuminated helm.')}
 function launch(){
@@ -171,10 +180,12 @@ function launch(){
   const restored=resumeLanding(g.crew,g.ship,sector);
   if(!restored&&g.crew.duty==='helm'){relieveNavigator(g.crew);receipt('Flight order released after system change')}
   g.journey=restored||newJourney(sector);
+  if(!restored){g.journey.tactical=true;g.journey.cruise=false;}
   if(!restored&&restoreHarbor(g.journey,planetaryBerth(g.journey.body),ledger.harbor,g.ship))g.journey.alt=g.journey.p.distanceTo(g.journey.body.center)-g.journey.body.r-relief(g.journey.body,g.journey.p.clone().sub(g.journey.body.center).normalize());
  }
  audio.warpJump();
- g.mode='journey';unpause();tell('Push forward to approach. Steer to explore. Hold Climb to lift off.');
+ if(g.journey.alt>85000&&!g.journey.encounter)g.journey.encounter=createEncounter(g.journey);
+ g.mode='journey';unpause();tell('Left stick: thrust. Right stick: steer. Flight menu: cruise and landing.');
  comms.say('Astra [Navigator]', `Free flight initiated in ${g.world.name} orbit. Standing by on sensors.`, 'normal', 'flight');
 }
 function selectDestination(){
@@ -651,7 +662,7 @@ function bridge(){
  if(g.convoy){panel('Mercy Bell escort','The engagement is paused.',[['Resume escort',unpause],['Withdraw escort',()=>endConvoy('withdrawn')]]);return}
  if(g.mode==='hangar'){hangar();return}
  panel(ships[g.ship].name+' bridge',g.world.name+' · '+save.claims.length+' claimed worlds on this device.',[
- ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],...(location.protocol.startsWith('http')?[['Multiplayer · Carrier war',()=>location.assign('./fleet.html')]]:[]),['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
+ ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],...(location.protocol.startsWith('http')?[['Armada · Fleet warfare',openFleetSortie]]:[]),['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
 }
 function escortRelay(){
  if(overlay||!g.convoy)return;
@@ -689,6 +700,8 @@ function interact(){
  } else chart()
 }
 function actions(){
+ document.body.classList.toggle('ground-combat',g.mode==='surface'&&!overlay);$('world-steer').querySelector('span').textContent=g.mode==='surface'?'AIM':'STEER';
+ document.body.classList.toggle('world-flight',g.mode==='journey'&&!overlay);document.body.classList.remove('journey-tools-open');$('journey-tool-toggle').setAttribute('aria-expanded','false');
  const a=$('actions'),previous=document.activeElement;
  const focused=a.contains(previous)?previous.textContent:null;
  buttonFlightHolds.clear();a.replaceChildren();renderActions(a);
@@ -697,13 +710,13 @@ function actions(){
   (next||$('controls')).focus({preventScroll:true});
  }
 }
-function holdFlightButton(label,key,a){
+function holdFlightButton(label,key,a,onPress){
  const b=button(label,()=>{},a);
  b.setAttribute('aria-keyshortcuts',key.toUpperCase());
  b.title='Hold '+key.toUpperCase()+', Space or Enter';
  const set=(source,active)=>{
   const holds=buttonFlightHolds.get(b)||new Set();
-  if(active)holds.add(source);else holds.delete(source);
+  if(active){if(!holds.has(source))onPress?.();holds.add(source);}else holds.delete(source);
   if(holds.size)buttonFlightHolds.set(b,holds);else buttonFlightHolds.delete(b);
  };
  b.onpointerdown=e=>{
@@ -724,8 +737,8 @@ function holdFlightButton(label,key,a){
  b.dataset.flightKey=key;
 }
 function renderActions(a){
- if(g.mode==='surface'&&war){const b=button('Fire',()=>war?.enqueue('fire'),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Loot',warLoot,a);button('Capture',()=>war.enqueue('capture'),a);button('Reload',()=>war.enqueue('reload'),a);button('Mouse aim',()=>{document.body.requestPointerLock?.()},a);button('Supply',warSupply,a);button('Respawn',()=>war.enqueue('respawn'),a);button('Exit warfront',exitWar,a);return}
- if(g.mode==='surface'){button('Collect sample',interact,a);const b=button('Fire',()=>fireGround(g.expedition,ledger),a);b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add('fire')};b.onlostpointercapture=()=>keys.delete('fire');button('Board vessel',boardSurface,a);return}
+ if(g.mode==='surface'&&war){holdFlightButton('Fire','fire',a,()=>{groundFireLatch=true});button('Loot',warLoot,a);button('Capture',()=>war.enqueue('capture'),a);button('Reload',()=>war.enqueue('reload'),a);button('Mouse aim',()=>{document.body.requestPointerLock?.()},a);button('Supply',warSupply,a);button('Respawn',()=>war.enqueue('respawn'),a);button('Exit warfront',exitWar,a);return}
+ if(g.mode==='surface'){button('Collect sample',interact,a);holdFlightButton('Fire','fire',a,()=>{groundFireLatch=true});button('Reload',()=>reloadExpedition(g.expedition,ledger),a);button('Mouse aim',()=>document.body.requestPointerLock?.(),a);button('Board vessel',boardSurface,a);return}
  if(g.mode==='journey'){
   if(dispatchState(ledger)==='loaded')button('Dispatch',()=>firstDispatch(),a);
   for(const [label,key] of [['Climb','u'],['Descend','j'],['Pitch up','i'],['Pitch down','k']]){
@@ -745,7 +758,8 @@ function renderActions(a){
     comms.say('Astra [Transition]','Orbital descent confirmed. Engaging low-altitude survey grid.','high','survey');
    },a);
   }
-  button(g.journey.cruise?'Cruise assist':'Newtonian',()=>{takeHelm();g.journey.cruise=!g.journey.cruise;actions()},a);
+  button(g.journey.cruise?'Combat drive':'Engage cruise',()=>{takeHelm();g.journey.cruise=!g.journey.cruise;g.journey.tactical=!g.journey.cruise;actions()},a);
+  button('Newtonian flight',()=>{takeHelm();g.journey.cruise=false;g.journey.tactical=false;actions()},a);
   return
  }
  if(g.mode==='navigation'){
@@ -794,7 +808,7 @@ function update(dt){
  comms.checkAstra(g, clock);
  aiHarness.updateAutopilot(dt);
 
- if(overlay){if(war&&g.mode==='surface')war.step(g.expedition,{},performance.now(),dt);return}
+ if(overlay){if(war&&g.mode==='surface')war.step(g.expedition,{cancelFire:true},performance.now(),dt);return}
  const x=axis[0]+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),
        z=axis[1]+Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup')),
        mag=Math.max(1,Math.hypot(x,z)),speed=g.mode==='deck'?3.8:ships[g.ship].speed;
@@ -803,11 +817,11 @@ function update(dt){
  const throttleRatio = Math.abs(z);
  audio.updateEngine(throttleRatio, g.mode==='journey'?(g.journey?.v.length()||0)/10000:0.3, g.mode==='journey'&&g.journey?.cruise);
 
- if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):x/mag;war.step(g.expedition,{turn,drive:-z/mag,strafe:locked?x/mag:0,sprint:keys.has('shift'),fire:keys.has(' ')||keys.has('fire')},performance.now(),dt);if(sendAim)warMouseTurn-=turn;return}
- if(g.mode==='surface'){stepExpedition(g.expedition,{turn:x/mag,drive:-z/mag},dt,ledger);if(keys.has(' ')||keys.has('fire'))fireGround(g.expedition,ledger);if(g.expedition.hp<=0)boardSurface();return}
+ if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):combineAxis(finger!==null?0:x/mag,steer.x);war.step(g.expedition,{turn,drive:-z/mag,strafe:locked||finger!==null?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},performance.now(),dt);groundFireLatch=false;if(sendAim)warMouseTurn-=turn;return}
+ if(g.mode==='surface'){const locked=!!document.pointerLockElement,turn=locked?Math.max(-1,Math.min(1,warMouseTurn)):combineAxis(finger!==null?0:x/mag,steer.x);stepExpedition(g.expedition,{turn,drive:-z/mag,strafe:locked||finger!==null?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},dt,ledger);groundFireLatch=false;if(locked)warMouseTurn-=turn*dt/.125;if(Math.abs(warMouseTurn)<.001)warMouseTurn=0;if(g.expedition.hp<=0)boardSurface();return}
  if(g.mode==='journey'){
-  const s=g.journey;if(x||isHeld('i')||isHeld('k'))s.aim=false;
-  const manual={turn:x/mag,drive:-z/mag,pitch:Number(isHeld('i'))-Number(isHeld('k')),lift:Number(isHeld('u'))-Number(isHeld('j'))};
+  const s=g.journey;if(x||steer.x||steer.y||isHeld('i')||isHeld('k'))s.aim=false;
+  const manual={turn:combineAxis(x/mag,steer.x),drive:-z/mag,pitch:combineAxis(Number(isHeld('i'))-Number(isHeld('k')),-steer.y),lift:Number(isHeld('u'))-Number(isHeld('j'))};
   if(Object.values(manual).some(Boolean)){
    if(ledger.harbor){const result=releaseBerth();if(result.status==='rejected'){stop();tell(result.message);return}}
    s.harborApproach=false;s.warRally=false;
@@ -820,7 +834,9 @@ function update(dt){
    crewCheckpointAge+=dt;
    if(event){recordCrew(g.crew,crewStorage,event,s.body.name,ships[g.ship].name);tell(event)}
    else if(crewCheckpointAge>=3||s.body.id!==sector){saveCrewPose();crewCheckpointAge=0}
-  }else travel(s,dt,manual);
+  }else travel(s,dt,{...manual,tactical:!!s.tactical});
+  g.bank=manual.turn;
+  if(encounterRange(s.encounter,s)<14000&&s.alt>85000){const e=s.encounter,damage=stepEncounter(e,s,dt,keys.has(' ')||keys.has('fire'));if(damage){g.hp=Math.max(0,g.hp-damage);audio.impact(false);addCameraShake(.2);}if(g.hp<=0){panel('Vessel lost','Your escape pod is secure. Relaunch from the hangar.',[['Return to hangar',()=>{g.journey=null;g.hp=ships[g.ship].hull;hangar()}]]);return;} }
   if(sector!==s.body.id){if(ledger.harbor)releaseBerth();sector=save.sector=s.body.id;g.world=world(sector,tick);persist()}return
  }
 
@@ -952,10 +968,34 @@ if(neuralBars && neuralBars.children.length === 0){
 }
 
 let warMouseTurn=0;
-document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&!overlay)warMouseTurn=Math.max(-4,Math.min(4,warMouseTurn+e.movementX*.045))});
-document.addEventListener('mousedown',e=>{if(document.pointerLockElement&&g.mode==='surface'&&war&&e.button===0&&!overlay)keys.add('fire')});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&g.mode==='surface'&&!overlay)warMouseTurn=Math.max(-4,Math.min(4,warMouseTurn+e.movementX*.045))});
+document.addEventListener('mousedown',e=>{if(document.pointerLockElement&&g.mode==='surface'&&e.button===0&&!overlay){keys.add('fire');groundFireLatch=true}});
 document.addEventListener('mouseup',e=>{if(e.button===0)keys.delete('fire')});
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement){warMouseTurn=0;keys.delete('fire')}});
+const steer={x:0,y:0},clearSteer=bindStick($('world-steer'),steer);
+$('journey-tool-toggle').onclick=()=>{const open=!document.body.classList.contains('journey-tools-open');document.body.classList.toggle('journey-tools-open',open);$('journey-tool-toggle').setAttribute('aria-expanded',String(open));stop()};
+const worldFire=$('world-fire');
+// A press is a shot request, not a transient frame-level hold. Touchscreens
+// may dispatch both touch and pointer events; only the first begins the hold.
+function beginWorldFire(){
+ if(overlay||districtOpen||keys.has('fire'))return;
+ keys.add('fire');
+ if(g.mode==='surface'){
+  if(war)war.fireQueued=true;else fireGround(g.expedition,ledger);
+ }
+ audio.resume();
+}
+function endWorldFire(){keys.delete('fire')}
+worldFire.onpointerdown=e=>{
+ if(e.button!==0)return;
+ e.preventDefault();beginWorldFire();
+ try{worldFire.setPointerCapture(e.pointerId)}catch{/* Touch fallback remains active. */}
+};
+worldFire.onpointerup=worldFire.onpointercancel=worldFire.onlostpointercapture=endWorldFire;
+worldFire.addEventListener('touchstart',e=>{e.preventDefault();beginWorldFire()},{passive:false});
+for(const type of ['touchend','touchcancel'])worldFire.addEventListener(type,e=>{e.preventDefault();endWorldFire()},{passive:false});
+// The native button remains operable by keyboard and assistive technology.
+worldFire.onclick=e=>{if(e.detail===0){beginWorldFire();endWorldFire()}};
 const flightKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','i','k','u','j',' ','shift']);
 const actionKeys=new Set(['e','f','v','escape','r','c']);
 window.addEventListener('keydown',e=>{
@@ -969,11 +1009,11 @@ window.addEventListener('keydown',e=>{
   // A repeat after focus is restored is not a fresh decision to move.
   if(e.repeat)return;
   audio.resume();
-  if(flightKeys.has(k)){keys.add(k);return}
+  if(flightKeys.has(k)){keys.add(k);if(k===' '&&g.mode==='surface')groundFireLatch=true;return}
   if(k==='e'&&g.mode==='flight')summon();
   if(k==='r'&&g.convoy&&!e.repeat)escortRelay();
   if(k==='f')interact();
-  if(g.mode==='surface'&&war&&k==='r')war.enqueue(war.snapshot.self.hp<=0?'respawn':'reload');
+  if(g.mode==='surface'&&k==='r'){if(war)war.enqueue(war.snapshot.self.hp<=0?'respawn':'reload');else reloadExpedition(g.expedition,ledger);}
   if(g.mode==='surface'&&war&&k==='c')war.enqueue('capture');
   if(k==='v'){
     const next=cameraMode==='chase'?'cockpit':'chase';
@@ -984,7 +1024,7 @@ window.addEventListener('keydown',e=>{
   if(k==='escape')bridge();
 });
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-window.addEventListener('blur',stop);
+window.addEventListener('blur',()=>{stop();if(war)war.fireQueued=false;});
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)return;
   stop();
@@ -997,15 +1037,15 @@ function aim(e){
   axis=[x/l,y/l];
   stick.firstElementChild.style.transform='translate('+axis[0]*30+'px,'+axis[1]*30+'px)'
 }
-stick.onpointerdown=e=>{audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
+stick.onpointerdown=e=>{e.preventDefault?.();audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
 stick.onpointermove=aim;
-stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
+stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
 
 hangar();
 let previous=performance.now(),hud='';
 function label(id,value){const el=$(id);if(el&&el.textContent!==value)el.textContent=value}
 
-let physicalCockpit=false;
+let physicalCockpit=false,worldReady=false;
 function updateFlightInstruments(){
  const el=$('flight-instruments');if(!el)return;
  const s=g.mode==='journey'&&!overlay&&!districtOpen?g.journey:null;
@@ -1025,7 +1065,7 @@ function updateFlightInstruments(){
  label('flight-heading',String(Math.round((heading+360)%360)%360).padStart(3,'0')+'°');
  label('flight-target',port?(port.name+' '+port.id).toUpperCase():s.target.name.toUpperCase());
  label('flight-distance',format(Math.max(0,bearing.length()-(port?0:s.target.r))/1000)+' km');
- label('flight-drive',s.cruise?'CRUISE ASSIST':'NEWTONIAN');
+ label('flight-drive',s.cruise?'CRUISE':s.tactical?'COMBAT DRIVE':'NEWTONIAN');
  label('flight-hull',Math.round(100*Math.max(0,g.hp)/ships[g.ship].hull)+'%');
  const mark=$('flight-marker');
  if(mark){
@@ -1075,21 +1115,23 @@ function updateCockpitHUD(){
   }
 }
 
+function groundMagazine(s){const w=expeditionWeapon(s,ledger);return w.name.toUpperCase()+' '+(w.reloadMs>0?'RECHARGING':w.charge+'/'+w.capacity)}
 function frame(now){
   freightQA?.frame(now,!document.hidden&&!overlay&&g.mode==='journey'&&g.journey.body.id===1&&g.journey.harborApproach);
   const dt=Math.min(.05,(now-previous)/1000);previous=now;
   update(dt);
   g.canLook=!overlay||g.mode==='hangar';
   if(!districtOpen){
-    drawJourney(g.mode==='journey'?g.journey:null,now,stationFor(ledger,sector),commissionedBuilding(ledger));
+    const orbit=drawWorldOrbit(g.mode==='journey'?g.journey:null,g,now,cameraMode==='cockpit');
+    drawJourney(g.mode==='journey'&&!orbit?g.journey:null,now,stationFor(ledger,sector),commissionedBuilding(ledger));
     drawSurface(g.mode==='surface'?g.expedition:null,g.ship);
     if(g.mode==='surface')showTrajectory(null);
     else if(g.mode==='journey')showTrajectory(null);
     else if(g.mode==='navigation')showTrajectory(g.trajectory);
     else{showTrajectory(null);render(g,clock)}
   }
-  let cross=$('war-crosshair');if(!cross){cross=document.createElement('div');cross.id='war-crosshair';cross.textContent='+';document.body.append(cross)}cross.hidden=!(g.mode==='surface'&&war&&!overlay);
-  if(g.mode==='surface'&&war&&!overlay){cross.textContent=g.expedition.hitFlash?'×':'+';cross.style.color=g.expedition.damageFlash?'#ff7760':'';cross.classList.toggle('confirmed-hit',!!g.expedition.hitFlash);}
+  let cross=$('war-crosshair');if(!cross){cross=document.createElement('div');cross.id='war-crosshair';cross.textContent='+';document.body.append(cross)}cross.hidden=!(g.mode==='surface'&&!overlay);
+  if(g.mode==='surface'&&!overlay){const s=g.expedition; if(s.feedbackShot!==undefined&&s.feedbackShot!==s.shotSerial)audio.laser(false);if(s.feedbackDamage!==undefined&&s.feedbackDamage!==s.damageSerial)audio.impact(false);s.feedbackShot=s.shotSerial;s.feedbackDamage=s.damageSerial;cross.textContent=g.expedition.hitFlash?'×':'+';cross.style.color=g.expedition.damageFlash?'#ff7760':'';cross.classList.toggle('confirmed-hit',!!g.expedition.hitFlash);}
   updateCockpitHUD();
   const flight=g.mode==='journey'&&!overlay&&!districtOpen?g.journey:null;
   physicalCockpit=false;
@@ -1111,10 +1153,12 @@ function frame(now){
   const bomber=g.convoy&&g.enemies.find(ship=>ship.role==='torpedo');
   const relayHint=g.convoy?' · '+relayGuidance(g.convoy,g,recharge):'';
   const threat=bomber?' · Bomber lock '+Math.ceil(5-bomber.lock)+'s':'';
-  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'%\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+relayHint+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
+  const h=overlay?'':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'% · '+groundMagazine(g.expedition)+'\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):'Free flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+relayHint+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
+  if(g.mode==='journey'&&!overlay){const e=g.journey.encounter;$('world-combat').textContent=encounterRange(e,g.journey)<14000?'FLEET CONTACT · '+e.units.filter(u=>u.hp>0).length+' vessels · '+e.kills+' kills':'';}
 
+  if(!worldReady){worldReady=true;window.dispatchEvent(new Event('ashen-world-ready'));}
   requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);

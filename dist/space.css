@@ -303,3 +303,68 @@ body:has(#war-crosshair:not([hidden])) #war-crosshair{display:block;position:fix
 @media(max-width:600px){.dispatch-board .convoy-route{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 #war-crosshair.confirmed-hit{color:#ffc570;font-size:30px;text-shadow:0 0 8px #000}
+
+/* Keep a meaningful first frame during startup; never leave a dead blank shell. */
+#boot-screen{position:fixed;inset:0;z-index:99;display:flex;align-items:flex-end;padding:clamp(20px,5vw,64px);padding-bottom:calc(38px + env(safe-area-inset-bottom));background:linear-gradient(0deg,#050a12 0%,#07101bcc 26%,transparent 76%),url(art/hero-0.webp) center 35%/cover no-repeat,#0a1722}
+.boot-content{max-width:560px}
+.boot-content small{font:700 11px system-ui;letter-spacing:.22em;color:#d7b47d}
+.boot-content h1{font:600 clamp(38px,8vw,76px)/.98 system-ui;letter-spacing:-.05em;margin:12px 0}
+.boot-content p{color:#d4dfe5}
+#boot-recovery{display:flex;flex-wrap:wrap;gap:8px}
+#boot-recovery a,#boot-recovery button{font:600 13px system-ui;color:#ecdbc1;background:#102334;border:1px solid #8fa9b966;border-radius:6px;padding:12px;text-decoration:none;min-height:44px}
+body.booting>header,body.booting>#panel,body.booting>#cockpit-hud{visibility:hidden}
+body:not(.booting) #view{touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none;user-select:none}
+#stick,#stick * ,#actions button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body:has(#panel:not([hidden])) #cockpit-hud{display:none}
+#panel.fleet-selector{max-height:min(49dvh,460px);bottom:calc(12px + env(safe-area-inset-bottom));overflow:auto;padding:18px;border:1px solid #7991a154;border-top:2px solid #d4b17b;background:linear-gradient(145deg,#101b28ef,#07111cee)}
+#panel.fleet-selector h1{font:600 clamp(34px,7vw,54px)/1 system-ui;letter-spacing:-.04em}
+#panel.fleet-selector .hull-list button{min-height:42px}
+@media(max-width:650px){header{gap:8px;padding:calc(7px + env(safe-area-inset-top)) 10px 8px;flex-wrap:wrap}header b{font-size:10px;letter-spacing:.13em}header span{font-size:10px;min-width:80px}.header-btns{gap:4px}.header-btns button{font-size:10px;padding:7px;min-height:36px}#panel.fleet-selector{left:10px;width:calc(100vw - 20px);max-width:none;padding:13px}#panel.fleet-selector p{font-size:13px;margin-bottom:9px}#choices{gap:5px}#choices button{font-size:12px}#panel.fleet-selector .launch-row{width:100%}}
+@media(orientation:landscape) and (max-height:540px){#panel.fleet-selector{left:12px;width:42vw;max-height:76dvh;bottom:10px}#boot-screen{background-position:center 40%}}
+
+#world-steer,#journey-tool-toggle{display:none}
+body.world-flight #controls{inset:0;display:block;pointer-events:none}
+body.world-flight #controls #stick,body.world-flight #world-steer{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));width:clamp(100px,25vw,145px);height:auto;aspect-ratio:1;border:1px solid #a4d1e66b;border-radius:50%;background:radial-gradient(circle,#15304445,#07121c75);touch-action:none;user-select:none;display:grid;place-items:center;visibility:visible}
+body.world-flight #stick{left:calc(15px + env(safe-area-inset-left))}
+body.world-flight #stick i,body.world-flight #world-steer i{position:static;width:36%;height:auto;aspect-ratio:1;border-radius:50%;background:#94c3d06b;border:1px solid #c3e9f285;pointer-events:none}
+body.world-flight #world-steer{right:calc(15px + env(safe-area-inset-right))}
+body.world-flight #world-steer span{position:absolute;bottom:-15px;font-size:9px;letter-spacing:.14em;color:#b6d1df}
+body.world-flight #journey-tool-toggle{display:block;position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(185px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;padding:0;background:#142d40aa;border:1px solid #97bdce80;font-size:23px}
+body.world-flight #actions{display:none}
+body.world-flight.journey-tools-open #actions{display:flex;position:absolute;right:10px;bottom:calc(185px + env(safe-area-inset-bottom));max-width:min(350px,90vw);max-height:52dvh;overflow:auto;pointer-events:auto;background:#08141eef;padding:12px;border:1px solid #93b2c355;border-radius:8px;touch-action:pan-y}
+body.world-flight .flight-console,body.world-flight .hud-horizon,body.world-flight #help{display:none!important}
+body.world-flight .flight-tape{top:36%;background:#07132075;border-color:#85b7cd55;padding:5px 7px;min-width:0}
+body.world-flight .flight-tape small{font-size:8px}
+body.world-flight .flight-tape i{display:none}
+body.world-flight .flight-tape b{font-size:12px}
+body.world-flight .flight-compass{top:19%;width:26vw}
+body.world-flight #hud{font-size:11px;top:calc(54px + env(safe-area-inset-top));padding:4px 8px;background:#08172266;max-width:88vw}
+body.world-flight #astra-comms{top:auto;bottom:calc(190px + env(safe-area-inset-bottom));left:22%;right:22%;max-width:none;font-size:10px;opacity:.86;pointer-events:none}
+body.world-flight #astra-comms .comms-avatar{display:none}
+body.world-flight #astra-comms .comms-text{font-size:10px}
+body.world-flight #feedback{bottom:18%;font-size:11px;max-width:58vw;left:21%}
+body.world-flight header{background:linear-gradient(#040c17b0,transparent);backdrop-filter:none}
+body.world-flight header .header-btns #ai-toggle,body.world-flight header .header-btns #traffic-button{display:none}
+@media(orientation:landscape){body.world-flight #controls #stick,body.world-flight #world-steer{width:clamp(88px,24vh,132px);bottom:calc(15px + env(safe-area-inset-bottom))}body.world-flight #journey-tool-toggle{bottom:26px;left:calc(145px + env(safe-area-inset-left))}body.world-flight.journey-tools-open #actions{bottom:80px;max-height:65dvh}body.world-flight #astra-comms{bottom:12px;left:35%;right:35%}}
+
+#world-fire,#world-combat{display:none}body.world-flight #world-fire{display:block;position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(185px + env(safe-area-inset-bottom));width:57px;height:57px;border-radius:50%;padding:0;background:#743922a8;border:1px solid #e9af7d;font-size:11px}body.world-flight #world-combat{display:block;position:absolute;top:calc(88px + env(safe-area-inset-top));left:12px;font:10px system-ui;letter-spacing:.05em;color:#e6c796;pointer-events:none}@media(orientation:landscape){body.world-flight #world-fire{bottom:26px;right:calc(145px + env(safe-area-inset-right))}}
+
+/* Dedicated touch aiming and trigger for both local and hosted ground combat. */
+body.ground-combat .hud-horizon,body.ground-combat .hud-crosshair{display:none}
+@media(any-pointer:coarse){
+ body.ground-combat #controls{inset:0;display:block;pointer-events:none}
+ body.ground-combat #stick,body.ground-combat #world-steer{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));width:clamp(90px,23vw,126px);height:auto;aspect-ratio:1;border:1px solid #a4d1e66b;border-radius:50%;background:#122631a0;touch-action:none;display:grid;place-items:center;visibility:visible}
+ body.ground-combat #stick{left:calc(13px + env(safe-area-inset-left))}
+ body.ground-combat #world-steer{right:calc(13px + env(safe-area-inset-right))}
+ body.ground-combat #stick i,body.ground-combat #world-steer i{position:static;width:36%;height:auto;aspect-ratio:1;border-radius:50%;background:#94c3d06b;border:1px solid #c3e9f285;pointer-events:none}
+ body.ground-combat #world-steer span{position:absolute;bottom:-15px;font-size:9px;color:#b6d1df}
+ body.ground-combat #world-fire{display:block;position:absolute;right:calc(clamp(90px,23vw,126px) + 29px + env(safe-area-inset-right));bottom:calc(35px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;padding:0;background:#743922db;border:1px solid #e9af7d;font-size:11px}
+ body.ground-combat #actions{position:absolute;right:12px;bottom:calc(clamp(90px,23vw,126px) + 42px + env(safe-area-inset-bottom));max-width:min(270px,70vw);max-height:36dvh;overflow:auto;justify-content:flex-end;touch-action:pan-y}
+ body.ground-combat #actions [data-flight-key="fire"]{display:none}
+ body.ground-combat #actions button{min-height:44px;padding:7px 10px;font-size:11px}
+ body.ground-combat #hud{max-width:88vw;font-size:11px;padding:6px 8px}
+}
+
+/* Keep trigger geometry stable when a pilot disembarks; button transition:all
+   otherwise animates its position from the flight HUD into the ground HUD. */
+#world-fire{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:background-color .15s,border-color .15s,box-shadow .15s}

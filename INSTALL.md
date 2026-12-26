@@ -39,7 +39,7 @@ To run freight, keep mined ore aboard, plot Nacre from **Bridge → Hearth harbo
 ## Host a Relay War match
 
 Extract the release and run `npm start` in the AshenReach folder. Open
-`http://localhost:4178/`, board a ship, and choose **Bridge → Multiplayer · Carrier war**.
+`http://localhost:4178/`, board a ship, and choose **Bridge → Armada · Fleet warfare**. The lobby inherits your selected hull and current founding world. Use Practice or solo with `npm start`; run `npm run multiplayer` with a persistent STATE_DIR for strategic theater battles. A completed strategic result displays confirmation after the server settles it. Return to universe releases the room seat and restores your saved hangar and hull.
 Choose your hull and callsign, host a room and copy its invite. The host can
 launch alone or with other pilots. AI fills vacant positions. Each additional
 group of six opens another sector of the same battle, up to a room limit of
@@ -58,6 +58,25 @@ For two devices on a LAN, start with `HOST=0.0.0.0 npm start` and visit the
 host computer's LAN address on port 4178 before copying the invitation.
 For hosted play, run one instance of the included Node container with HTTPS
 in front of its HTTP port. It accepts the hosting provider's PORT variable.
-Rooms are in memory and end when the server restarts. A browser tab can reclaim
-its seat on reload within 45 seconds. Static hosting and the standalone HTML
-support the solo game. Fleet battles require the running Node server.
+For restart recovery, run `npm run multiplayer` and mount a private persistent
+volume at `STATE_DIR` (defaults to `./state`). Keep exactly one process writing
+that directory. Live room checkpoints preserve the last saved battle, faction
+orders and reserved vessels; a browser can reclaim its seat using its current
+token within 45 seconds, including server downtime. Battle time does not advance
+while the process is stopped. Normal `npm start` without `ASHEN_MULTIPLAYER=1`
+keeps rooms in memory. Static hosting and standalone HTML support solo play.
+Fleet battles require the running Node server. See DEVELOPMENT.md for
+checkpoint limits, recovery behavior and verification.
+
+For a persistent campaign, use the same `npm run multiplayer` launch, choose a
+named campaign theater in Relay War, and finish the match. `/api/campaign`
+reports orbital ownership, casualties, replacement queues, parts held at each
+shipyard and completed rebuilds. Practice battles and solo play do not mutate
+shared territory. When a strategic capital is destroyed, the Tavi Chen AI
+freighter routes actual parts stock to the damaged world. The shipyard consumes
+two delivered parts and rebuilds one capital per 30-second traffic tick; that
+capital returns in the next hosted battle. The hosted server persists freight
+and campaign changes together. This remains a shared single-host campaign, not
+a distributed server cluster.
+
+

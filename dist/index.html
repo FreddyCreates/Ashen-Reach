@@ -7,11 +7,26 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icon-192.png">
-  <title>Ashen Reach · Spirit Fleet</title>
+  <title>Ashen Reach · Medina Games</title>
   <link rel="stylesheet" href="./space.css">
 </head>
-<body>
+<body class="booting">
   <canvas id="view"></canvas>
+  <div id="boot-screen" role="status">
+    <div class="boot-content"><small>MEDINA GAMES · ASHEN REACH</small><h1>Beyond the frontier.</h1><p id="boot-message">Initializing your universe…</p>
+    <div id="boot-recovery" hidden><a href="?renderer=software">Start in compatibility mode</a><a href="./fleet.html">Enter Armada</a><button id="boot-retry">Retry</button></div></div>
+  </div>
+  <script>
+    (function(){
+      var boot=document.getElementById('boot-screen'), msg=document.getElementById('boot-message'), recover=document.getElementById('boot-recovery'), done=false;
+      function fail(reason){if(done)return;msg.textContent='Flight systems could not start. '+String(reason||'Try compatibility mode.').slice(0,180);recover.hidden=false;boot.setAttribute('role','alert');}
+      window.addEventListener('error',function(e){if(e.message)fail(e.message);else if(e.target&&e.target.tagName==='SCRIPT')fail('Game module could not load.');},true);
+      window.addEventListener('unhandledrejection',function(e){fail(e.reason&&e.reason.message||'Initialization error');});
+      var timer=setTimeout(function(){fail('Startup has not completed.');},12000);
+      document.getElementById('boot-retry').onclick=function(){location.reload();};
+      window.addEventListener('ashen-world-ready',function(){done=true;clearTimeout(timer);boot.hidden=true;document.body.classList.remove('booting');},{once:true});
+    })();
+  </script>
   
   <!-- Holographic Cockpit Tactical HUD -->
   <div id="cockpit-hud" aria-hidden="true">
@@ -93,7 +108,7 @@
   <div id="feedback" role="status"></div>
   <nav id="controls" aria-label="Flight controls" aria-describedby="help" tabindex="-1" hidden>
     <div id="stick" aria-label="Movement joystick"><i></i></div>
-    <div id="actions"></div>
+    <div id="actions"></div><div id="world-steer" aria-label="Steering joystick"><i></i><span>STEER</span></div><button id="world-fire" aria-label="Fire weapons">FIRE</button><div id="world-combat"></div><button id="journey-tool-toggle" aria-expanded="false" aria-label="Flight systems">⋯</button>
   </nav>
   <footer id="help"></footer>
   <script type="module" src="./space.mjs"></script>

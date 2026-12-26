@@ -3,4 +3,5 @@ __pycache__/
 node_modules/
 state/
 release-output/
+qa-output/
 .DS_Store

@@ -14,6 +14,10 @@ Claims, mining, district accounts and navigator history use browser storage. Col
 
 From the bridge at Aurelia, select **Convoy defense** and **Escort Mercy Bell**. Two waves of raiders divide their fire between the captain and a medical transport. Incoming bolts can strike either ship. Move ahead of the transport to intercept a volley, steer into a firing lane, or summon the ship spirit. The HUD tracks the transport shield and wave. Losing either ship ends the escort. Withdrawal or reload during combat restarts the sortie on the next attempt. Victory records the evacuation and gives the fleet friendly patrol access in Aurelia on that save.
 
+### Orbital campaign sorties
+
+The captain can enter Armada from the hangar or bridge with their chosen ship and current founding-world theater preselected. Read the live orbital control and shipyard briefing, host a strategic match or practice with AI, fly, and return to the saved universe after the result. Hosted strategic outcomes affect orbital control and capital replacement; solo and Classic matches do not. This is an explicit sortie transition rather than uninterrupted flight into the fleet battle. The next integration milestone is an actual shared orbital engagement reachable from the open-universe flight simulation.
+
 ## The first playable chapter · The Choir Line
 
 1. **Aurelia.** Recover four units of ferrite from the highlands. The material will rebuild a repeater strong enough to separate the roll call from ordinary drive noise.
@@ -173,3 +177,14 @@ Ship an offline-capable premium game first; optional online sectors and substant
 1.0: content-complete, optimized, accessible, certified and commercially packaged. Milestone numbers are proposals, not dates or release claims.
 
 The standard is a finished interaction, not a feature name. Every new system must improve the same playable universe.
+
+### Connected orbital war — implemented foundation
+
+The persistent warfare bridge is now connected to the hosted universe economy: captains choose a founding-world theater, the authoritative finished battle controls that world's orbit, casualties survive the match, and destroyed capital ships are absent from later battles until rebuilt. The server replays immutable battle receipts after a restart and rejects client-authored campaign writes. Tavi Chen's AI freighter detects damaged shipyards, loads real parts from a supplier and delivers them without minting inventory. A shipyard consumes two parts and one construction tick for each capital, after which the rebuilt ship returns to the next hosted battle at full health. Traffic inventory, shipyard stock and campaign state commit atomically and older campaign checkpoints migrate forward.
+
+Next production slice: make territory affect the same economy by gating mining licenses, station services and campaign contracts; then give factions owned supply reserves, escorts, blockade pressure and shipyard raids. Strategic recovery must remain deterministic and auditable under restart. VR remains an alternate cockpit and input surface over the same authoritative simulation; it must never fork physics, inventory or campaign state.
+
+
+### First shared ground combat discipline
+
+A landed offline expedition and a hosted faction skirmish now share weapon charge, hit geometry, terrain obstruction and locomotion. Sentinels and faction patrols move and fire using bounded controls. The player can walk, strafe, aim, discharge, recharge and recover; hit feedback follows accepted shots. Solo equipment and online inventory remain separate, preserving server authority. This makes on-world fights a playable activity in addition to orbital sorties. Next combat priorities are animated infantry with vertical targeting and destructible cover; seamless shared orbital fights, ship weapons and AI fleet logistics; and real device/latency playtests.

@@ -11,3 +11,41 @@ jobs:
       - run: npm test
       - run: python3 release/build.py
       - run: python3 release/smoke.py release-output/AshenReach-0.7.0.zip
+      - name: Real browser Armada smoke
+        run: node tools/verify-armada-browser.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+      - name: Two-client hosted Armada smoke
+        run: node tools/verify-hosted-armada-browser.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+      - name: Armada simulation and HTTP capacity receipt
+        run: node tools/measure-armada-capacity.mjs | tee qa-output/armada-capacity.json
+      - name: Full universe browser smoke
+        if: ${{ !cancelled() }}
+        run: node tools/verify-world-browser.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: armada-browser-captures
+          path: qa-output/
+          if-no-files-found: ignore
+  ground:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Local and hosted ground combat browser smoke
+        run: node tools/verify-ground-browser.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ground-browser-captures
+          path: qa-output/
+          if-no-files-found: ignore

@@ -1,120 +1,51 @@
+import {basis} from './flight-dynamics.mjs';
 import * as T from './three.module.js';
+import {nebulaTexture,starField} from './celestial-sky.mjs';
 import {shipModel, shipDetailModel} from './fleet-models.mjs';
+
+import {capitalModel, carrierModel, glowTexture, mapBattlePoint, mapBattleVelocity} from './orbital-war-assets.mjs';
 
 const cyan = 0x65efff, amber = 0xff8844;
 const box = new T.BoxGeometry();
-function armor(parts) {
-  const mesh = new T.InstancedMesh(box, new T.MeshStandardMaterial({
-    metalness: .42, roughness: .46
-  }), parts.length);
-  parts.forEach(([x,y,z,w,h,d,color,angle=0], i) => {
-    const matrix = new T.Matrix4().makeRotationY(angle);
-    matrix.scale(new T.Vector3(w,h,d)).setPosition(x,y,z);
-    mesh.setMatrixAt(i,matrix);
-    mesh.setColorAt(i,new T.Color(color));
-  });
-  return mesh;
-}
-
-function carrier(team) {
-  const group = new T.Group();
-  const trim = team ? 0xf89955 : 0xa6eaff;
-  const parts = [];
-  // Three landing strips, segmented blast shields and recessed guide lights.
-  for (const lane of [-125,0,125]) {
-    for (let i=0;i<16;i++) {
-      const z = 96-i*14;
-      parts.push([lane,-11,z,123,8,13.8,i%2 ? 0x414758 : 0x464d60]);
-      for (const side of [-1,1]) {
-        parts.push([lane+side*24,-6.9,z,1,.3,12,0xffc877],
-          [lane+side*27,-6.8,z,1,.4,5,trim],
-          [lane+side*58,-6,z,7,4,13,0x222938],
-          [lane+side*58,-3.9,z,4,.3,7,trim]);
-      }
-    }
-  }
-  for (const side of [-1,1]) {
-    for (let i=0;i<12;i++) {
-      const z = 92-17*i;
-      parts.push([side*193,9,z,16,62,16,0x242538],
-        [side*184,14,z,3,44,3,0xb58c60],
-        [side*182,14,z,1,32,1,trim]);
-    }
-  }
-  group.add(armor(parts));
-  return group;
-}
-
-function flagship(team) {
-  const group = new T.Group();
-  const plate = team ? 0xc6afa0 : 0x34394b;
-  const parts = [];
-  const shape = new T.Shape();
-  shape.moveTo(0,167);
-  for (const [x,y] of [[93,5],[84,-78],[44,-113],[-44,-113],[-84,-78],[-93,5],[0,167]]) shape.lineTo(x,y);
-  for (const z of [-48,30]) {
-    const hole = new T.Path();
-    hole.absarc(0,-z,31,0,Math.PI*2,true);
-    shape.holes.push(hole);
-    for (let i=0;i<40;i++) {
-      const a=i*Math.PI/20;
-      parts.push([35*Math.sin(a),5,z+35*Math.cos(a),5.2,5,7,i%5 ? plate : 0xcc9555,a]);
-    }
-  }
-  const hull = new T.Mesh(new T.ExtrudeGeometry(shape,{
-    depth:16,bevelThickness:4,bevelSize:3,bevelSegments:1
-  }),new T.MeshStandardMaterial({color:plate,metalness:.58,roughness:.37}));
-  hull.rotation.x=-Math.PI/2;
-  hull.position.y=-16;
-  group.add(hull);
-  for (const side of [-1,1]) {
-    for (let i=0;i<28;i++) {
-      const z=96-i*6;
-      const x=side*Math.min(77, (z+167)*.48);
-      parts.push([x,5,z,14,3,5.8,i%3 ? plate : 0x575665],
-        [x,7,z,3,1,4,i%4 ? 0xdeab67 : 0xfff3db]);
-    }
-    for (let j=0;j<5;j++) {
-      const z=30-j*24;
-      parts.push([side*54,9,z,18,10,18,0x222838]);
-      for (const offset of [-3,3]) parts.push([side*54+offset,14,z-10,3,3,23,0xb59976]);
-    }
-  }
-  group.add(armor(parts));
-  return group;
-}
-
 export function carrierView(canvas) {
-  const renderer = new T.WebGLRenderer({canvas,antialias:false});
+  const renderer = new T.WebGLRenderer({canvas,antialias:true});
   const gl = renderer.getContext();
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const software = debug && /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  if (software) renderer.setSize(640,360,false);
+  if (software) renderer.setSize(960,540,false);
   else if (navigator.hardwareConcurrency <= 4) renderer.setSize(800,450,false);
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.15;
   const scene = new T.Scene();
   const camera = new T.PerspectiveCamera(56,16/9,.5,22000);
   const sun = new T.DirectionalLight(0xffdfbc,3.6);
   sun.position.set(-5,6,-3);
-  scene.add(sun,new T.HemisphereLight(0xd5e7ff,0x718aff,1.65));
+  scene.add(sun,new T.HemisphereLight(0xc8d9ed,0x333a53,.85));
+  const rim=new T.DirectionalLight(0x76aaff,2.4);rim.position.set(7,2,9);scene.add(rim);
   const loader = new T.TextureLoader();
   const sky = loader.load('art/dust-lane.webp');
   sky.colorSpace = T.SRGBColorSpace;
-  scene.background = sky;
-  const weather = loader.load('art/weather-1.webp');
+  sky.mapping=T.EquirectangularReflectionMapping;scene.background=nebulaTexture();scene.environment=sky;scene.environmentIntensity=.85;
+  const stars=starField(5500,19000);scene.add(stars);
+  const worldMap=loader.load('art/world-1.webp');worldMap.colorSpace=T.SRGBColorSpace;
+  const weather = loader.load('art/weather-1.webp');weather.colorSpace=T.SRGBColorSpace;
   const terrain = loader.load('art/relief-1.webp');
   weather.wrapS = weather.wrapT = terrain.wrapS = terrain.wrapT = T.RepeatWrapping;
   const ocean = new T.ShaderMaterial({
-    uniforms:{clouds:{value:weather}, relief:{value:terrain}},
-    vertexShader:`varying vec2 coord;
-      void main(){coord=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D clouds, relief;
-      varying vec2 coord;
+    uniforms:{clouds:{value:weather}, relief:{value:terrain},worldMap:{value:worldMap},sunDirection:{value:new T.Vector3(-.5,.6,-.3).normalize()},time:{value:0}},
+    vertexShader:`varying vec2 coord;varying vec3 worldNormal;
+      void main(){coord=uv;worldNormal=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform sampler2D clouds,relief,worldMap;uniform vec3 sunDirection;uniform float time;
+      varying vec2 coord;varying vec3 worldNormal;
       void main(){
-        vec2 p=coord*vec2(10.,5.);
-        float h=texture2D(relief,p).r;
-        float cover=texture2D(clouds,p).a+texture2D(clouds,p*3.).a*.55;
-        vec3 ground=mix(vec3(.035,.12,.26),vec3(.29,.32,.34),smoothstep(.42,.55,h));
-        gl_FragColor=vec4(mix(ground,vec3(.87,.91,.98),smoothstep(.05,.63,cover)),1.);
+        vec2 p=coord;float h=texture2D(relief,p).r;
+        float cover=texture2D(clouds,p+vec2(time*.00018,0.)).a;
+        vec3 ground=texture2D(worldMap,p).rgb;ground*=.84+h*.32;
+        vec3 surface=mix(ground,vec3(.84,.89,.96),smoothstep(.02,.45,cover));
+        float day=max(0.,dot(normalize(worldNormal),sunDirection));
+        gl_FragColor=vec4(surface*(.10+1.08*day),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`
   });
   const globe = new T.Mesh(new T.SphereGeometry(8200,128,80),ocean);
@@ -132,16 +63,8 @@ export function carrierView(canvas) {
   atmosphere.position.copy(globe.position);
   atmosphere.scale.setScalar(1.001);
   scene.add(atmosphere);
-  const bases=[carrier(0),carrier(1)], capitals=[flagship(0),flagship(1)];
+  const bases=[carrierModel(0),carrierModel(1)], capitals=[capitalModel(0),capitalModel(1)];
   scene.add(...bases,...capitals);
-  // Distant escort formations share hull geometry and follow the match clock.
-  const escorts = Array.from({length:software ? 6 : 18}, (_,i)=>{
-    const ship=capitals[i%2].clone();
-    ship.scale.setScalar(.15+.05*(i%6));
-    ship.rotation.set(.24,i%2 ? 2.4 : -.65,.33);
-    scene.add(ship);
-    return ship;
-  });
   const ring=new T.Mesh(new T.TorusGeometry(90,1,6,96),new T.MeshBasicMaterial());
   ring.rotation.x=Math.PI/2;
   scene.add(ring);
@@ -152,7 +75,16 @@ export function carrierView(canvas) {
     return ship;
   });
   const ships=new Map();
-  const bolts=new T.InstancedMesh(box,new T.MeshBasicMaterial(),96);
+  const glow=glowTexture();
+  const glowMats=[cyan,amber].map(color=>new T.SpriteMaterial({map:glow,color,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false}));
+  const hitMaterial=new T.SpriteMaterial({map:glow,color:0xffaa45,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false});
+  const impacts=Array.from({length:32},()=>{const sprite=new T.Sprite(hitMaterial.clone());sprite.visible=false;scene.add(sprite);return {sprite,born:-Infinity};});
+  let effectIndex=0;
+  const hit=(position,now,killed)=>{const e=impacts[effectIndex++%impacts.length];e.born=now;e.size=killed?40:15;e.sprite.position.copy(position);e.sprite.visible=true;};
+  const cameraTarget=new T.Vector3(), cameraGoal=new T.Vector3(),fw=new T.Vector3(),up=new T.Vector3(),right=new T.Vector3(),rotation=new T.Matrix4();
+  const mapped=(a,sign,out)=>out.set(sign*a[1],a[2],-sign*a[0]);
+  let cameraReady=false, lastTime=Infinity;
+  const bolts=new T.InstancedMesh(box,new T.MeshBasicMaterial({toneMapped:false}),96);
   bolts.frustumCulled=false;
   scene.add(bolts);
   const cursor=new T.Object3D();
@@ -161,6 +93,8 @@ export function carrierView(canvas) {
   return function draw(g,me,now) {
     const k=1-Math.exp(-Math.min(200,now-previous)/62);
     previous=now;
+    if(g.time>lastTime+1){for(const obj of [...ships.values(),...capitals])delete obj.userData.hp;for(const e of impacts)e.born=-Infinity;cameraReady=false;}
+    lastTime=g.time;ocean.uniforms.time.value=120-g.time;
     const sign=me.team ? -1 : 1;
     const origin=540*g.sector;
     const horizontal=y=>sign*(y-origin-270);
@@ -168,12 +102,10 @@ export function carrierView(canvas) {
     for(const team of [0,1]){
       bases[team].position.set(horizontal(280+origin),0,depth(team?840:120));
       capitals[team].position.set(horizontal(origin+(team?485:55)),-42,depth(team?700:260));
-      capitals[team].rotation.set(.12,team===me.team?0:Math.PI,.21);
+      capitals[team].rotation.set(.24,team===me.team?0:Math.PI,team===me.team?.36:-.31);
+      const c=g.capitals?.find(c=>c.team===team);const obj=capitals[team];
+      if(c){if(obj.userData.sector===g.sector&&Number.isFinite(obj.userData.hp)&&c.hp<obj.userData.hp)hit(obj.position,now,c.hp===0);obj.userData.hp=c.hp;obj.userData.sector=g.sector;obj.visible=c.hp>0;}else{obj.visible=true;delete obj.userData.hp;}
     }
-    escorts.forEach((ship,i)=>{
-      const drift=(120-g.time)*(i%2 ? -5 : 5);
-      ship.position.set(sign*((i*389)%1500-750)+drift, (i*71)%260-67, -630-(i*137)%800);
-    });
     ring.position.set(horizontal(g.relay.y),-4,0);
     ring.material.color.setHex(g.control<0 ? 0xffdc93 : g.control ? amber : cyan);
     const seen=new Set();
@@ -189,27 +121,34 @@ export function carrierView(canvas) {
           const nozzle=light.clone();
           nozzle.position.set(side*[.91,1.49,1.2][s.hull],.04,2.35);
           obj.add(nozzle);
+          const halo=new T.Sprite(glowMats[s.team]);halo.position.copy(nozzle.position);halo.position.z+=.18;halo.scale.set(1.8,1.8,1);obj.add(halo);
         }
         scene.add(obj);
         ships.set(s.id,obj);
       }
       const snap=!obj.visible || !obj.userData.ready || lastSector!==g.sector;
+      if(!snap && Number.isFinite(obj.userData.hp)&&s.hp<obj.userData.hp)hit(obj.position,now,s.hp===0);
+      obj.userData.hp=s.hp;
       obj.visible=s.hp>0;
       obj.userData.ready=true;
-      direction.set(horizontal(s.y),0,depth(s.x));
+      direction.set(...mapBattlePoint(s.x,s.y,g.sector,me.team));
+      if(g.mode==='armada')direction.y=s.z;
       obj.position.lerp(direction,snap?1:k);
       const yaw=(me.team?Math.PI:0)-s.angle;
-      obj.rotation.y+=Math.atan2(Math.sin(yaw-obj.rotation.y),Math.cos(yaw-obj.rotation.y))*(snap?1:k);
+      if(g.mode==='armada'){const b=basis(s.angle,s.pitch,s.roll);mapped(b.forward,sign,fw);mapped(b.up,sign,up);right.crossVectors(fw,up).normalize();rotation.makeBasis(right,up,fw.negate());const q=new T.Quaternion().setFromRotationMatrix(rotation);obj.quaternion.slerp(q,snap?1:k);}
+      else obj.rotation.y+=Math.atan2(Math.sin(yaw-obj.rotation.y),Math.cos(yaw-obj.rotation.y))*(snap?1:k);
     }
+    if(lastSector!==g.sector)cameraReady=false;
     lastSector=g.sector;
     for(const [id,obj] of ships) if(!seen.has(id)){
       scene.remove(obj);
       ships.delete(id);
     }
-    bolts.count=g.shots.length;
-    g.shots.forEach((shot,i)=>{
-      cursor.position.set(horizontal(shot.y),0,depth(shot.x));
-      cursor.rotation.y=-Math.atan2(shot.dy,shot.dx);
+    bolts.count=Math.min(g.shots.length,96);
+    g.shots.slice(0,bolts.count).forEach((shot,i)=>{
+      cursor.position.set(horizontal(shot.y),shot.z??0,depth(shot.x));
+      const [vx,,vz]=mapBattleVelocity(shot.dx,shot.dy,me.team);
+      direction.set(vx,shot.dz??0,vz).normalize();cursor.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),direction);
       cursor.scale.setScalar(shot.capital?3:1.3);
       cursor.scale.z*=14;
       cursor.updateMatrix();
@@ -218,9 +157,13 @@ export function carrierView(canvas) {
     });
     bolts.instanceMatrix.needsUpdate=true;
     if(bolts.instanceColor)bolts.instanceColor.needsUpdate=true;
-    const pos=ships.get(me.id).position;
-    camera.position.set(pos.x,23,pos.z+55);
-    camera.lookAt(pos.x,4,pos.z-75);
+    for(const e of impacts){const age=(now-e.born)/650;e.sprite.visible=age>=0&&age<1;if(e.sprite.visible){e.sprite.scale.setScalar(e.size*(.35+age));e.sprite.material.opacity=(1-age)**2;}}
+    const pos=ships.get(me.id)?.position;if(!pos)return;
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?960:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=camera.aspect<1?76:56;camera.updateProjectionMatrix();}}
+    if(g.mode==='armada'){const b=basis(me.angle,me.pitch,0);mapped(b.forward,sign,fw);mapped(b.up,sign,up);cameraGoal.copy(pos).addScaledVector(fw,-62).addScaledVector(up,17);cameraTarget.copy(pos).addScaledVector(fw,95);camera.up.copy(up);}else{cameraGoal.set(pos.x,17,pos.z+62);cameraTarget.set(pos.x,5,pos.z-95);camera.up.set(0,1,0);}
+    camera.position.lerp(cameraGoal,cameraReady&&lastSector===g.sector?k:1);cameraReady=true;
+    camera.lookAt(cameraTarget);stars.position.copy(camera.position);
     renderer.render(scene,camera);
   };
 }

@@ -2,6 +2,7 @@ import {fleetService} from './fleet-rooms.mjs';
 import {createServer} from 'node:http';
 import {createWarService} from './war-service.mjs';
 import {createTrafficService} from './traffic-service.mjs';
+import {battleLedger} from './battle-ledger.mjs';
 import {readFile, realpath, stat} from 'node:fs/promises';
 import {resolve, relative, extname, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -19,12 +20,15 @@ const traffic=persistent?await createTrafficService({dir:stateDir}).catch(error=
   console.error('Civilian traffic disabled:',error.message);
   return null;
 }):null;
-const fleet=fleetService();
+const historyDir=persistent?resolve(stateDir,'fleet-history'):undefined;
+if(traffic&&historyDir)await traffic.recoverBattles(await battleLedger(historyDir).all());
+const fleet=fleetService({historyDir,checkpointDir:persistent?resolve(stateDir,'fleet-rooms'):undefined,
+  settleBattle:traffic?.settleBattle,reserve:traffic?.reserve});
 const server = createServer(async (request, response) => {
   if(fleet(request,response))return;
   if(war&&await war(request,response))return;
   if(traffic&&await traffic.handle(request,response))return;
-  if(persistent&&!traffic&&new URL(request.url,'http://localhost').pathname==='/api/traffic'){
+  if(persistent&&!traffic&&['/api/traffic','/api/campaign'].includes(new URL(request.url,'http://localhost').pathname)){
     response.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});
     response.end(request.method==='HEAD'?undefined:JSON.stringify({error:'Shared civilian traffic unavailable.'}));return;
   }
@@ -51,3 +55,4 @@ server.on('error', error => {
   process.exitCode = 1;
 });
 server.listen(port, process.env.HOST||'127.0.0.1', () => console.log('Ashen Reach is ready at http://127.0.0.1:' + server.address().port + '/'));
+
