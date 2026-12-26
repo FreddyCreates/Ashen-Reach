@@ -7,7 +7,7 @@ export function battleReceipt(room,game,roundId,finishedAt,theater=null){
  const kills=[0,0];
  for(const ship of game.ships)kills[ship.team]+=ship.kills;
  return {schema:1,id:roundId,room,finishedAt,mode:game.mode,combatants:game.ships.length,
- humanPilots:game.ships.filter(s=>!s.bot).length,sectors:game.relays.length,theater,
+ humanPilots:game.ships.filter(s=>!s.bot).length,sectors:game.relays.length,theater:game.mode==='armada'?theater:null,
  score:game.score.map(n=>Math.round(n*1000)/1000),winner:game.score[0]===game.score[1]?null:Number(game.score[1]>game.score[0]),
  capitalLosses:game.capitals.filter(c=>c.deployed!==false&&c.hp===0).map(c=>({id:c.id,team:c.team,sector:c.sector})),
  fighterLosses:[kills[1],kills[0]],kills:kills[0]+kills[1]};

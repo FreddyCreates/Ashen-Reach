@@ -23,7 +23,11 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       room.finishedCheckpoint=true;
     }
     room.saving=true;
-    ledger.append(room.receipt).then(()=>room.theater==null||!settleBattle?null:settleBattle(room.receipt))
+    ledger.append(room.receipt).then(()=>{
+      if(room.theater==null)return null;
+      if(!settleBattle)throw Error('Campaign storage unavailable');
+      return settleBattle(room.receipt);
+    })
       .then(()=>{room.saved=true;room.saveError=false}).catch(error=>{room.saveError=true;console.error('Battle settlement:',error.message)}).finally(()=>{room.saving=false});
   }
   const rooms = new Map(checkpoints?.restore()??[]);
@@ -33,6 +37,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
   const allocated=()=>[...rooms.values()].reduce((total,r)=>total+r.game.ships.length,0);
   if(allocated()>budget)throw Error('Restored rooms exceed host combatant budget');
   for(const [code,room] of rooms){
+    if(room.game.mode!=='armada')room.theater=null;
     const now=clock();
     room.lastTick=now;room.lastCheckpoint=now;
     for(const p of room.members.values()){p.lastInput=now-751;p.seen=Math.min(now,p.seen);}
@@ -155,6 +160,10 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
     const theater=selectedTheater==null||selectedTheater===''?null:Number(selectedTheater);
     if((action==='create'||action==='join')&&preferred!==null&&(!Number.isInteger(preferred)||preferred<0))return reply(400,{error:'Choose a valid entry sector'});
     if(action==='create'&&theater!==null&&(!Number.isInteger(theater)||theater<0||theater>=4))return reply(400,{error:'Choose a valid campaign theater'});
+    if(action==='create'&&theater!==null){
+      if(q.get('mode')!=='armada')return reply(400,{error:'Campaign theaters require 3D Armada'});
+      if(!ledger||!reserve||!settleBattle)return reply(503,{error:'Shared campaign unavailable. Choose Practice.'});
+    }
     let code = q.get('room'),
       r = rooms.get(code);
     if (action === 'create') {

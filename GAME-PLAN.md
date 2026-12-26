@@ -14,6 +14,10 @@ Claims, mining, district accounts and navigator history use browser storage. Col
 
 From the bridge at Aurelia, select **Convoy defense** and **Escort Mercy Bell**. Two waves of raiders divide their fire between the captain and a medical transport. Incoming bolts can strike either ship. Move ahead of the transport to intercept a volley, steer into a firing lane, or summon the ship spirit. The HUD tracks the transport shield and wave. Losing either ship ends the escort. Withdrawal or reload during combat restarts the sortie on the next attempt. Victory records the evacuation and gives the fleet friendly patrol access in Aurelia on that save.
 
+### Orbital campaign sorties
+
+The captain can enter Armada from the hangar or bridge with their chosen ship and current founding-world theater preselected. Read the live orbital control and shipyard briefing, host a strategic match or practice with AI, fly, and return to the saved universe after the result. Hosted strategic outcomes affect orbital control and capital replacement; solo and Classic matches do not. This is an explicit sortie transition rather than uninterrupted flight into the fleet battle. The next integration milestone is an actual shared orbital engagement reachable from the open-universe flight simulation.
+
 ## The first playable chapter · The Choir Line
 
 1. **Aurelia.** Recover four units of ferrite from the highlands. The material will rebuild a repeater strong enough to separate the roll call from ordinary drive noise.

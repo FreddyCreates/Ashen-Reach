@@ -7,11 +7,11 @@
   ><link rel="stylesheet" href="fleet.css" />
   <main>
     <header>
-      <a href="./">ASHEN REACH</a><strong>Relay War</strong
+      <a href="./" data-return-world>ASHEN REACH</a><strong>Relay War</strong
       ><span id="connection">Fleet command</span>
     </header>
     <section id="lobby">
-      <a class="world-link" href="./">← Return to universe</a><h1>Hold the relay.</h1>
+      <a class="world-link" href="./" data-return-world>← Return to universe</a><h1>Hold the relay.</h1>
       <p>
         Solo runs the full combat rules on this device with AI opponents. Online hosting requires a game server. Two fleets. Choose 6, 12 or 24 simulated ships per sector and a battlefront size. AI fills every unoccupied vessel. Fly between sectors to reinforce allies. Hold the orbital beacon uncontested for a
         fleet average of 30 seconds. Hold a relay for three seconds to call capital fire. When the two-minute clock expires, the leading
@@ -33,7 +33,7 @@
       <label>Online entry sector (optional) <input id="deploy-sector" type="number" min="1" max="334" step="1" placeholder="Automatic" /></label>
       <label>Flight engine <select id="flight-mode"><option value="armada">3D Armada</option><option value="classic">Classic relay</option></select></label>
       <div>
-        <button id="solo">Play solo Armada</button><button id="create">Host online battle</button
+        <button id="solo">Play solo · practice</button><button id="create">Host online battle</button
         ><button id="refresh">Find rooms</button>
       </div>
       <div id="rooms"></div><button id="history">Battle history</button><pre id="history-results" style="white-space:pre-wrap"></pre>
@@ -58,7 +58,7 @@
         ><button data-key=" ">Fire</button><button data-key="e">Spirit</button>
       </div>
       <div id="flight-controls" hidden><button data-key="j">Yaw L</button><button data-key="l">Yaw R</button><button data-key="i">Pitch +</button><button data-key="k">Pitch −</button><button data-key="u">Roll L</button><button data-key="o">Roll R</button><button data-key="r">Rise</button><button data-key="f">Dive</button><button data-key="b">Brake</button></div>
-      <aside id="flight-menu" hidden><div class="menu-head"><strong>Flight command</strong><button id="close-menu">Close</button></div><button id="switch" hidden>Flight view</button><a class="world-link" href="./">Return to universe</a><span id="order-status"></span><div id="command-controls" hidden><button data-order="balanced">Balanced</button><button data-order="capture">Capture</button><button data-order="escort">Escort</button><button data-order="intercept">Intercept</button><button data-order="siege">Siege</button></div><p id="capital-status"></p>
+      <aside id="flight-menu" hidden><div class="menu-head"><strong>Flight command</strong><button id="close-menu">Close</button></div><button id="switch" hidden>Flight view</button><a class="world-link" href="./" data-return-world>Return to universe</a><span id="order-status"></span><div id="command-controls" hidden><button data-order="balanced">Balanced</button><button data-order="capture">Capture</button><button data-order="escort">Escort</button><button data-order="intercept">Intercept</button><button data-order="siege">Siege</button></div><p id="capital-status"></p>
       <section id="front-command" hidden><strong>Battlefront overview</strong><p id="front-summary"></p><label>Track a relay <select id="front-target"><option value="">No waypoint</option></select></label><p>Fly to the marked relay using the steering or tactical map controls. Tracking does not move your ship.</p></section>
       <div id="roster"></div>
       <button id="invite">Copy invite</button
@@ -66,7 +66,7 @@
       <p>
         WASD or arrows to fly. In flight view, W advances from your deck and A/D strafe. The map uses absolute directions. Classic fire tracks the nearest rival. In 3D Armada, fire follows the nose; J/L yaw, I/K pitch, U/O roll, R/F lift and B brake. Capital ships can be destroyed.
         E restores up to 40 hull every 16 seconds.
-      </p></aside><button id="start">Launch battle</button>
+      </p></aside><button id="start">Launch battle</button><button id="return-after-battle" data-return-world hidden>Return to universe</button>
     </section>
     <output id="notice"></output>
   </main>

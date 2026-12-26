@@ -48,4 +48,46 @@ try {
   }catch(e){console.error('WORLD BOOT FAILURE',label,JSON.stringify(errors),await evaluate("document.body.innerText.slice(0,1500)"));throw e}
  }
  console.log('World boot, board ship, free flight and touch controls passed');
+ // Complete the normal captain-to-war-to-universe loop on the real hosted service.
+ await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+ await cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+ await cdp('Page.navigate',{url:address+'/'});
+ await wait(()=>evaluate("document.querySelector('.hull-list button')&&document.querySelector('#boot-screen').hidden"));
+ await evaluate("[...document.querySelectorAll('.hull-list button')].find(b=>b.textContent==='Bastion').click()");
+ await evaluate("document.querySelector('.launch-row button').click()");
+ await wait(()=>evaluate("!document.querySelector('.launch-row button')"));
+ await evaluate("document.querySelector('#menu').click()");
+ await wait(()=>evaluate("[...document.querySelectorAll('#choices button')].some(b=>b.textContent==='Armada · Fleet warfare')"));
+ await evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent==='Armada · Fleet warfare').click()");
+ await wait(()=>evaluate("location.pathname.endsWith('/fleet.html')&&document.querySelector('#campaign-status')?.textContent.includes('Aurelia orbit · unclaimed')"));
+ assert.equal(await evaluate("document.querySelector('#hull').selectedIndex"),1);
+ assert.equal(await evaluate("document.querySelector('#theater').value"),'0');
+ await evaluate("document.querySelector('#fleet-size').value='6';document.querySelector('#create').click()");
+ await wait(()=>evaluate("document.querySelector('#status').textContent.includes('Ready room')"));
+ const credential=await evaluate("JSON.parse(sessionStorage.getItem('fleet-seat'))");
+ await evaluate("document.querySelector('#start').click()");
+ await wait(()=>evaluate("document.querySelector('#status').textContent.includes('Bastion')&&document.querySelector('#status').textContent.includes('SPD')"));
+ await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'w'}))");
+ await wait(()=>evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
+ await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:'w'}))");
+ const sortie=await cdp('Page.captureScreenshot',{format:'png'});
+ await writeFile('qa-output/world-campaign-sortie.png',Buffer.from(sortie.data,'base64'));
+ await wait(()=>evaluate("document.querySelector('#status').textContent.includes('Campaign result recorded')"),180000);
+ const result=await evaluate("document.querySelector('#status').textContent");
+ const world=(await(await fetch(address+'/api/campaign')).json()).worlds[0];
+ assert.ok(world.lastBattle);
+ assert.equal(world.wins.reduce((a,b)=>a+b,0)+world.draws,1);
+ const end=await cdp('Page.captureScreenshot',{format:'png'});
+ await writeFile('qa-output/world-campaign-result.png',Buffer.from(end.data,'base64'));
+ await evaluate("document.querySelector('#return-after-battle').click()");
+ await wait(()=>evaluate("location.pathname==='/'&&document.querySelector('.hull-list button')&&document.querySelector('#boot-screen').hidden"));
+ assert.equal(await evaluate("document.querySelector('.hull-list [aria-pressed=true]').textContent"),'Bastion');
+ const save=await evaluate("JSON.parse(localStorage.getItem('ashen-reach.captain.v1'))");
+ assert.equal(save.sector,0);assert.equal(save.ship,1);
+ assert.equal(await evaluate("sessionStorage.getItem('fleet-seat')"),null);
+ const expired=await fetch(address+'/api/fleet?'+new URLSearchParams({action:'input',room:credential.code}),{method:'POST',headers:{Authorization:'Bearer '+credential.token}});
+ assert.ok([403,404].includes(expired.status));
+ assert.deepEqual(errors,[]);
+ console.log('Captain sortie completed:',result,'; Aurelia control:',world.control,'; saved hull restored, seat released');
+
 }finally{ws?.close();server?.kill();chrome.kill();await sleep(300);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{})}

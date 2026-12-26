@@ -72,3 +72,9 @@ Current limit: this is single-host persistence, not a distributed galaxy. Parts 
 
 
 
+
+## Captain-to-campaign sortie (issue #39)
+
+The hangar and bridge Armada action saves the captain's selected hull and current world, then opens the fleet lobby with that hull and founding-world theater selected. The briefing reads the shared campaign. Classic, frontier worlds and solo play remain practice; strategic hosting requires both the round ledger and campaign service. A finished strategic result is confirmed only after settlement succeeds. Return to universe releases the seat before navigation and restores the saved hangar, not the exact flight pose. The match remains a distinct simulation; it does not transfer local combat stats or inventory.
+
+Run `node --test test/campaign-sortie.mjs test/war-campaign.mjs`, plus `node tools/verify-world-browser.mjs` on Chromium. The browser smoke follows the normal bridge entry, launches a Bastion at Aurelia, flies, waits for the real authoritative result, checks the campaign and exits to the original saved hull with the old seat invalidated.

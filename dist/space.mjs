@@ -1,3 +1,4 @@
+import {fleetSortieUrl} from './campaign-sortie.mjs';
 import {createEncounter,encounterRange,stepEncounter} from './world-encounter.mjs';
 import {drawWorldOrbit} from './world-orbit-view.mjs';
 import {bindStick,combineAxis} from './touch-flight.mjs';
@@ -92,6 +93,7 @@ const hullNotes=[
  'Broad engine nacelles and layered armor give the frigate its heavy profile.',
  'Forward-swept vanes frame the cutter’s resonator. Its spirit recharges in thirteen seconds.'
 ];
+function openFleetSortie(){save.ship=g.ship;save.sector=sector;persist();location.assign(fleetSortieUrl(sector,g.ship));}
 function hangar(){
  g.mode='hangar';g.enemies=[];g.shots=[];g.spirit=0;
  const ship=ships[g.ship];
@@ -107,7 +109,7 @@ function hangar(){
  const dispatch=dispatchState(ledger);
  button('Launch into open space',()=>{save.ship=g.ship;persist();launch()},$('choices')).classList.add('primary-dispatch');
  button('WARFRONT · Faction assault',()=>{save.ship=g.ship;persist();launch();warfront()},$('choices'));
- if(location.protocol.startsWith('http'))button('Armada · Fleet warfare',()=>{save.ship=g.ship;persist();location.assign('./fleet.html')},$('choices'));
+ if(location.protocol.startsWith('http'))button('Armada · Fleet warfare',openFleetSortie,$('choices'));
  const intro=document.createElement('p');intro.className='first-dispatch-intro';
  intro.textContent=dispatch==='complete'?'Dispatch delivered. Your ship, your route.':'Enter the faction war, fight hostile patrols, or take an optional freight job.';
  $('choices').append(intro);
@@ -659,7 +661,7 @@ function bridge(){
  if(g.convoy){panel('Mercy Bell escort','The engagement is paused.',[['Resume escort',unpause],['Withdraw escort',()=>endConvoy('withdrawn')]]);return}
  if(g.mode==='hangar'){hangar();return}
  panel(ships[g.ship].name+' bridge',g.world.name+' · '+save.claims.length+' claimed worlds on this device.',[
- ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],...(location.protocol.startsWith('http')?[['Armada · Fleet warfare',()=>location.assign('./fleet.html')]]:[]),['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
+ ['Resume',unpause],['First Dispatch',()=>firstDispatch()],['The Choir Line',campaignLog],['Free flight',launch],...(location.protocol.startsWith('http')?[['Armada · Fleet warfare',openFleetSortie]]:[]),['Convoy defense',convoyBrief],['Combat patrol',patrol],['Crew station',crewStation],['Outbound cargo',()=>cargoDesk()],['Field station',()=>fieldStation()],['Hearth harbor',()=>hearth()],['Faction warfront',()=>warfront()],['Orbital navigation',transfer],['Surface survey',survey],['Enter freeport',freeport],['Star chart',chart],['Walk the deck',deck],['Settings & AI Core',settingsMenu],['Change ship',hangar]])
 }
 function escortRelay(){
  if(overlay||!g.convoy)return;

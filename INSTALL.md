@@ -39,7 +39,7 @@ To run freight, keep mined ore aboard, plot Nacre from **Bridge → Hearth harbo
 ## Host a Relay War match
 
 Extract the release and run `npm start` in the AshenReach folder. Open
-`http://localhost:4178/`, board a ship, and choose **Bridge → Multiplayer · Carrier war**.
+`http://localhost:4178/`, board a ship, and choose **Bridge → Armada · Fleet warfare**. The lobby inherits your selected hull and current founding world. Use Practice or solo with `npm start`; run `npm run multiplayer` with a persistent STATE_DIR for strategic theater battles. A completed strategic result displays confirmation after the server settles it. Return to universe releases the room seat and restores your saved hangar and hull.
 Choose your hull and callsign, host a room and copy its invite. The host can
 launch alone or with other pilots. AI fills vacant positions. Each additional
 group of six opens another sector of the same battle, up to a room limit of

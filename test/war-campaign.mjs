@@ -56,7 +56,7 @@ test('completed Armada simulation persists a theater and changes the next hosted
   assert.deepEqual(campaign.worlds[1].replacementQueue,[1,0]);
   assert.equal((await fetch('http://127.0.0.1:'+campaignServer.address().port+'/api/campaign',{method:'POST'})).status,405);
 
-  const fleetServer=createServer(fleetService({clock:()=>3000,reserve:traffic.reserve}));
+  const fleetServer=createServer(fleetService({clock:()=>3000,reserve:traffic.reserve,settleBattle:traffic.settleBattle,historyDir:join(dir,'history')}));
   await new Promise(resolve=>fleetServer.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>fleetServer.close(resolve)));
   const root='http://127.0.0.1:'+fleetServer.address().port+'/api/fleet?';
@@ -105,7 +105,7 @@ test('AI parts freight rebuilds a destroyed capital without minting inventory',a
   assert.deepEqual(campaign.replacementQueue,[0,0]);
   assert.ok(seen.length>0,'Tavi Chen delivers actual parts to the damaged Nacre yard');
 
-  const fleetServer=createServer(fleetService({clock:()=>epoch+step*trafficInterval,reserve:traffic.reserve}));
+  const fleetServer=createServer(fleetService({clock:()=>epoch+step*trafficInterval,reserve:traffic.reserve,settleBattle:traffic.settleBattle,historyDir:join(dir,'history')}));
   await new Promise(resolve=>fleetServer.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>fleetServer.close(resolve)));
   const root='http://127.0.0.1:'+fleetServer.address().port+'/api/fleet?';
@@ -129,3 +129,33 @@ test('legacy separate campaign checkpoint migrates into the atomic universe stat
   assert.ok(validCampaign(bundled.campaign));
 });
 
+
+test('only hosted Armada with strategic persistence may select a theater; legacy Classic receipts are ignored',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'ashen-sortie-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const traffic=await createTrafficService({dir,pollMs:0,clock:()=>epoch});
+  t.after(()=>traffic.close());
+  const old={...receipt(),mode:'classic'};
+  assert.equal(await traffic.recoverBattles([old]),false);
+  assert.equal(traffic.view().worlds[2].lastBattle,null);
+  const classic=match(6,'classic');classic.stage='finished';
+  assert.equal(battleReceipt('abcdef',classic,randomUUID(),epoch,2).theater,null);
+  for(const config of [{},{historyDir:join(dir,'history'),reserve:traffic.reserve,settleBattle:traffic.settleBattle}]){
+    const srv=createServer(fleetService(config));
+    await new Promise(resolve=>srv.listen(0,'127.0.0.1',resolve));
+    t.after(()=>new Promise(resolve=>srv.close(resolve)));
+    const root='http://127.0.0.1:'+srv.address().port+'/api/fleet?';
+    const create=(mode,theater)=>fetch(root+new URLSearchParams({action:'create',mode,theater,fleetSize:'6',front:'1'}),{method:'POST'});
+    assert.equal((await create('classic','0')).status,400);
+    const strategic=await create('armada','0');
+    assert.equal(strategic.status,config.reserve?200:503);
+    const practice=await create('classic','');
+    assert.equal(practice.status,200);
+    const seat=await practice.json();
+    const command=action=>fetch(root+new URLSearchParams({action,room:seat.code}),{method:'POST',headers:{Authorization:'Bearer '+seat.token}});
+    const game=(await(await command('input')).json()).game;
+    assert.equal(game.theater,null);
+    assert.equal(game.campaign,'practice');
+    assert.equal((await command('leave')).status,200);
+    assert.equal((await command('input')).status,403);
+  }
+});

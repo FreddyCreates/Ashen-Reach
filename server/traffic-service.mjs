@@ -84,7 +84,7 @@ export async function createTrafficService({dir,clock=Date.now,pollMs=2000,onErr
   const recoverBattles=receipts=>enqueue(async()=>{
     const next=structuredClone(state);
     let changed=false;
-    for(const receipt of receipts)if(receipt.theater!==null&&receipt.theater!==undefined)
+    for(const receipt of receipts)if(receipt.mode==='armada'&&receipt.theater!==null&&receipt.theater!==undefined)
       changed=applyBattle(next.campaign,receipt)||changed;
     if(changed)await write(next);
     return changed;
