@@ -365,4 +365,6 @@ body.ground-combat .hud-horizon,body.ground-combat .hud-crosshair{display:none}
  body.ground-combat #hud{max-width:88vw;font-size:11px;padding:6px 8px}
 }
 
-#world-fire{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+/* Keep trigger geometry stable when a pilot disembarks; button transition:all
+   otherwise animates its position from the flight HUD into the ground HUD. */
+#world-fire{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:background-color .15s,border-color .15s,box-shadow .15s}

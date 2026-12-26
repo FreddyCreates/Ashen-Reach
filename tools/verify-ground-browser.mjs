@@ -30,12 +30,15 @@ try {
   await evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent===${JSON.stringify(label)}).click()`);
  };
  const tap=async(selector)=>{
+  await evaluate('window.__groundTouchEvents.length=0');
   const point=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)}),r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,viewport:{scale:visualViewport.scale,x:visualViewport.offsetLeft,y:visualViewport.offsetTop,width:visualViewport.width,height:visualViewport.height},visible:r.width>=44&&r.height>=44&&el===document.elementFromPoint(x,y)}})()`);
   assert.ok(point.visible,'touch target not reachable: '+selector);console.log('Touch target',JSON.stringify(point));
   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});
   await sleep(90);
   await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-  console.log('Touch trace',JSON.stringify(await evaluate('window.__groundTouchEvents.slice(-8)')));
+  const events=await evaluate('window.__groundTouchEvents.slice(-8)');
+  console.log('Touch trace',JSON.stringify(events));
+  assert.ok(events.some(e=>e.type==='pointerdown'&&e.target==='world-fire'),'physical touch must reach FIRE, not a neighboring action');
  };
  try{
  await wait(()=>evaluate("document.querySelector('#boot-screen').hidden&&document.querySelector('.launch-row button')"));
@@ -63,5 +66,5 @@ try {
  await click('Exit warfront','#actions button');await wait(()=>evaluate("document.body.classList.contains('world-flight')"));
  assert.deepEqual(errors,[]);
  console.log('Mobile ground path: orbital landing, disembark, touch discharge/recharge, board, enlist, authoritative discharge/recharge and return passed');
-}catch(e){console.error('GROUND PLAY FAILURE',e.message,JSON.stringify(errors),JSON.stringify(await evaluate('window.__groundTouchEvents||[]')),await evaluate("document.body.innerText.slice(0,1800)"));throw e}
+}catch(e){try{const image=await cdp('Page.captureScreenshot',{format:'png'});await writeFile('qa-output/ground-failure.png',Buffer.from(image.data,'base64'))}catch{}console.error('GROUND PLAY FAILURE',e.message,JSON.stringify(errors),JSON.stringify(await evaluate('window.__groundTouchEvents||[]')),await evaluate("document.body.innerText.slice(0,1800)"));throw e}
 }finally{ws?.close();server?.kill();chrome.kill();await sleep(300);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{})}
