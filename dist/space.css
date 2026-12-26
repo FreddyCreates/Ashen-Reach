@@ -348,3 +348,19 @@ body.world-flight header .header-btns #ai-toggle,body.world-flight header .heade
 @media(orientation:landscape){body.world-flight #controls #stick,body.world-flight #world-steer{width:clamp(88px,24vh,132px);bottom:calc(15px + env(safe-area-inset-bottom))}body.world-flight #journey-tool-toggle{bottom:26px;left:calc(145px + env(safe-area-inset-left))}body.world-flight.journey-tools-open #actions{bottom:80px;max-height:65dvh}body.world-flight #astra-comms{bottom:12px;left:35%;right:35%}}
 
 #world-fire,#world-combat{display:none}body.world-flight #world-fire{display:block;position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(185px + env(safe-area-inset-bottom));width:57px;height:57px;border-radius:50%;padding:0;background:#743922a8;border:1px solid #e9af7d;font-size:11px}body.world-flight #world-combat{display:block;position:absolute;top:calc(88px + env(safe-area-inset-top));left:12px;font:10px system-ui;letter-spacing:.05em;color:#e6c796;pointer-events:none}@media(orientation:landscape){body.world-flight #world-fire{bottom:26px;right:calc(145px + env(safe-area-inset-right))}}
+
+/* Dedicated touch aiming and trigger for both local and hosted ground combat. */
+body.ground-combat .hud-horizon,body.ground-combat .hud-crosshair{display:none}
+@media(any-pointer:coarse){
+ body.ground-combat #controls{inset:0;display:block;pointer-events:none}
+ body.ground-combat #stick,body.ground-combat #world-steer{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));width:clamp(90px,23vw,126px);height:auto;aspect-ratio:1;border:1px solid #a4d1e66b;border-radius:50%;background:#122631a0;touch-action:none;display:grid;place-items:center;visibility:visible}
+ body.ground-combat #stick{left:calc(13px + env(safe-area-inset-left))}
+ body.ground-combat #world-steer{right:calc(13px + env(safe-area-inset-right))}
+ body.ground-combat #stick i,body.ground-combat #world-steer i{position:static;width:36%;height:auto;aspect-ratio:1;border-radius:50%;background:#94c3d06b;border:1px solid #c3e9f285;pointer-events:none}
+ body.ground-combat #world-steer span{position:absolute;bottom:-15px;font-size:9px;color:#b6d1df}
+ body.ground-combat #world-fire{display:block;position:absolute;right:calc(clamp(90px,23vw,126px) + 29px + env(safe-area-inset-right));bottom:calc(35px + env(safe-area-inset-bottom));width:60px;height:60px;border-radius:50%;padding:0;background:#743922db;border:1px solid #e9af7d;font-size:11px}
+ body.ground-combat #actions{position:absolute;right:12px;bottom:calc(clamp(90px,23vw,126px) + 42px + env(safe-area-inset-bottom));max-width:min(270px,70vw);max-height:36dvh;overflow:auto;justify-content:flex-end;touch-action:pan-y}
+ body.ground-combat #actions [data-flight-key="fire"]{display:none}
+ body.ground-combat #actions button{min-height:44px;padding:7px 10px;font-size:11px}
+ body.ground-combat #hud{max-width:88vw;font-size:11px;padding:6px 8px}
+}

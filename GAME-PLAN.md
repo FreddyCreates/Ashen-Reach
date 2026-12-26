@@ -184,3 +184,7 @@ The persistent warfare bridge is now connected to the hosted universe economy: c
 
 Next production slice: make territory affect the same economy by gating mining licenses, station services and campaign contracts; then give factions owned supply reserves, escorts, blockade pressure and shipyard raids. Strategic recovery must remain deterministic and auditable under restart. VR remains an alternate cockpit and input surface over the same authoritative simulation; it must never fork physics, inventory or campaign state.
 
+
+### First shared ground combat discipline
+
+A landed offline expedition and a hosted faction skirmish now share weapon charge, hit geometry, terrain obstruction and locomotion. Sentinels and faction patrols move and fire using bounded controls. The player can walk, strafe, aim, discharge, recharge and recover; hit feedback follows accepted shots. Solo equipment and online inventory remain separate, preserving server authority. This makes on-world fights a playable activity in addition to orbital sorties. Next combat priorities are animated infantry with vertical targeting and destructible cover; seamless shared orbital fights, ship weapons and AI fleet logistics; and real device/latency playtests.

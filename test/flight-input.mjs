@@ -9,7 +9,7 @@ const handlers=source.slice(source.indexOf('const flightKeys='),source.indexOf('
 function harness(){
  const events={}, documentEvents={}, stick={firstElementChild:{style:{}},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:64,height:64}}};
  const mock={
-   keys:new Set(),buttonFlightHolds:new Map(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
+   keys:new Set(),groundFireLatch:false,war:null,buttonFlightHolds:new Map(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
    window:{addEventListener(n,f){events[n]=f;}},
    document:{hidden:false,addEventListener(n,f){documentEvents[n]=f;}},
    audio:{resume(){},uiClick(){}},
@@ -107,4 +107,10 @@ test('releasing one input does not cancel another source holding the same direct
  mock.keys.add('u');b.onpointercancel({pointerId:3});
  assert.equal(buttonFlightHolds.size,0);assert.equal(isHeld('u'),true);
  mock.keys.clear();assert.equal(isHeld('u'),false);
+});
+
+test('short ground trigger survives keyup and blur clears queued fire',()=>{
+ const {mock,key,events}=harness();mock.g.mode='surface';mock.war={fireQueued:true};
+ key(' ');events.keyup({key:' '});assert.equal(mock.groundFireLatch,true);
+ events.blur();assert.equal(mock.groundFireLatch,false);assert.equal(mock.war.fireQueued,false);
 });

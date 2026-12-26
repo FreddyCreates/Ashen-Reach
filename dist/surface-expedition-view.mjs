@@ -16,11 +16,12 @@ function create(s,hull){
  const light=surfaceLightFor(family);scene.background=new T.Color(light.haze);scene.fog=new T.FogExp2(scene.background,light.density);
  scene.add(new T.HemisphereLight(light.sky,light.ground,1.65));const sun=new T.DirectionalLight(light.sun,2.5);sun.position.set(-80,100,30);scene.add(sun);
  const held=new T.Group();camera.add(held);scene.add(camera);
- if(s.online){
+ {
   const dark=new T.MeshStandardMaterial({color:0x222d35,metalness:.7,roughness:.36}),shell=new T.MeshStandardMaterial({color:0x99968a,metalness:.35,roughness:.55}),glow=new T.MeshStandardMaterial({color:0x65d3ff,emissive:0x42b1e6,emissiveIntensity:2});
   const part=(w,h,d,x,y,z,mat)=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);held.add(m)};
   part(.15,.18,.55,0,0,0,dark);part(.18,.08,.35,0,.105,-.03,shell);part(.07,.075,.28,0,.015,-.38,dark);part(.055,.035,.1,0,.16,-.08,glow);
   part(.11,.22,.13,0,-.17,.08,shell);part(.13,.11,.18,0,.02,.34,dark);
+  const flash=new T.Mesh(new T.SphereGeometry(.075,8,6),new T.MeshBasicMaterial({color:0xffefac}));flash.position.set(0,.015,-.57);flash.visible=false;held.add(flash);held.userData.flash=flash;
  }
  const stream=new TerrainStream(scene,s.frame);stream.update(s.x,s.z);
  const water=makeCoastalWater(family,light);if(water)scene.add(water);
@@ -37,7 +38,11 @@ function create(s,hull){
  }
  ship?.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
  const markers=s.sites.map(t=>{const root=new T.Group();root.add(model(t.kind==='sample'?surveyCacheMesh():sentinelMesh()));root.position.set(t.x,localHeight(s.frame,t.x,t.z)+1.4,t.z);scene.add(root);return {root,t}});
- return {canvas,renderer,scene,camera,markers,s,stream,water,sun,mats,shipDetail,held,remote:new Map(),w:0,h:0};
+ const beams=Array.from({length:24},()=>{
+  const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(new Float32Array(6),3));
+  const beam=new T.Line(geometry,new T.LineBasicMaterial({color:0x70d8ff,transparent:true,opacity:.95}));beam.frustumCulled=false;beam.visible=false;scene.add(beam);return beam;
+ });
+ return {canvas,renderer,scene,camera,markers,s,stream,water,sun,mats,shipDetail,held,beams,remote:new Map(),w:0,h:0};
 }
 export function drawSurface(s,hull){
  if(!s){if(active)dispose();return}if(!active||active.s!==s){dispose();active=create(s,hull)}
@@ -48,8 +53,13 @@ export function drawSurface(s,hull){
  const y=Math.max(s.frame.body.id%4===0?-Infinity:0,localHeight(s.frame,s.x,s.z))+1.8;
  a.sun.position.set(s.x-80,y+100,s.z+30);a.sun.target.position.set(s.x,y,s.z);
  a.camera.position.set(s.x,y,s.z);a.camera.lookAt(s.x+Math.sin(s.yaw)*12,y-.4,s.z-Math.cos(s.yaw)*12);
- if(s.online&&a.held){a.held.position.set(.32,-.28+(s.remote?.self.reloadMs>0?-.16:0),-.66+(s.recoil||0)*.6);a.held.rotation.x=(s.recoil||0)*.5;}
- for(const {root,t} of a.markers){root.visible=t.kind==='sample'?!t.taken:t.hp>0;root.rotation.y=t.kind==='drone'?Math.atan2(s.x-t.x,s.z-t.z):0}
+ if(a.held){const loading=s.online?s.remote?.self.reloadMs>0:(s.reloadAt||0)>s.clock*1000;
+  a.held.position.set(.32,-.28+(loading?-.16:0),-.66+(s.recoil||0)*.6);a.held.rotation.x=(s.recoil||0)*.5;a.held.userData.flash.visible=s.recoil>.085;
+ }
+ for(const [i,beam] of a.beams.entries()){const t=s.traces?.[i];beam.visible=!!t&&t.expires>s.clock;if(!beam.visible)continue;
+  const attr=beam.geometry.getAttribute('position');attr.setXYZ(0,t.x,t.y,t.z);attr.setXYZ(1,t.endX,t.endY,t.endZ);attr.needsUpdate=true;beam.material.color.setHex(t.enemy?0xff8b56:0x70d8ff);}
+
+ for(const {root,t} of a.markers){root.visible=t.kind==='sample'?!t.taken:t.hp>0;root.position.set(t.x,localHeight(s.frame,t.x,t.z)+1.4,t.z);root.rotation.y=t.kind==='drone'?-t.yaw+Math.PI:0}
  if(s.online&&s.remote){
   const list=[...s.remote.players.filter(p=>p.hp>0).map(p=>({...p,kind:'player'})),...s.remote.loot.map(l=>({...l,kind:'loot'})),...s.remote.control.map(c=>({...c,kind:'control',faction:s.remote.territory[c.id]}))];
   const keys=new Set(list.map(p=>p.id));
@@ -72,5 +82,6 @@ export function drawSurface(s,hull){
  const scale=Math.min(w,h)/550,project=t=>[w/2+(t.x-s.x)*scale,h/2+(t.z-s.z)*scale];
  b.strokeStyle='#76999e';b.beginPath();b.arc(w/2,h/2,12000*scale,0,Math.PI*2);b.stroke();
  for(const t of (s.online?[...(s.remote?.players||[]).map(p=>({...p,kind:'drone'})),...(s.remote?.loot||[]),...(s.remote?.control||[])]:[s.ship,...s.sites])){if(t.taken||t.hp===0)continue;const [x,z]=project(t);b.fillStyle=t.kind==='drone'?'#db8959':'#8adbe0';b.fillRect(x-4,z-4,8,8)}
+ for(const t of s.traces||[]){if(t.expires<=s.clock)continue;const [x,z]=project(t),[ex,ez]=project({x:t.endX,z:t.endZ});b.strokeStyle=t.enemy?'#ff8b56':'#70d8ff';b.beginPath();b.moveTo(x,z);b.lineTo(ex,ez);b.stroke();}
  b.fillStyle='#fff';b.fillRect(w/2-3,h/2-3,6,6);b.beginPath();b.moveTo(w/2,h/2);b.lineTo(w/2+Math.sin(s.yaw)*20,h/2-Math.cos(s.yaw)*20);b.stroke();
 }

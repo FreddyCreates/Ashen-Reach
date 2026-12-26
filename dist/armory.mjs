@@ -1,12 +1,13 @@
+import {GROUND_WEAPONS} from './ground-combat.mjs';
 // Fictional equipment. Integer in-game credits, ownership and per-hull loadouts.
 export const catalog=Object.freeze([
  {id:'pulse',name:'Pulse repeater',slot:'ship',price:0,damage:1,rate:1,speed:23},
  {id:'lance',name:'Ion lance',slot:'ship',price:110,damage:2,rate:1.55,speed:30},
  {id:'arc',name:'Arc projector',slot:'ship',price:180,damage:1,rate:.55,speed:27},
  {id:'nova',name:'Nova resonator',slot:'ship',price:320,damage:3,rate:2.4,speed:19},
- {id:'sidearm',name:'Survey pulse tool',slot:'ground',price:0,damage:1,rate:.48,range:24},
- {id:'carbine',name:'Aurora carbine',slot:'ground',price:75,damage:2,rate:.4,range:42},
- {id:'disruptor',name:'Spirit disruptor',slot:'ground',price:150,damage:4,rate:1.1,range:32},
+ {id:'sidearm',name:'Survey pulse tool',slot:'ground',price:0,damage:GROUND_WEAPONS.pulse.damage,rate:GROUND_WEAPONS.pulse.cooldown/1000,range:GROUND_WEAPONS.pulse.range},
+ {id:'carbine',name:'Aurora carbine',slot:'ground',price:75,damage:GROUND_WEAPONS.carbine.damage,rate:GROUND_WEAPONS.carbine.cooldown/1000,range:GROUND_WEAPONS.carbine.range},
+ {id:'disruptor',name:'Spirit disruptor',slot:'ground',price:150,damage:GROUND_WEAPONS.disruptor.damage,rate:GROUND_WEAPONS.disruptor.cooldown/1000,range:GROUND_WEAPONS.disruptor.range},
  {id:'shield',name:'Aegis plating',slot:'armor',price:125,absorb:4}
 ].map(Object.freeze));
 const byId=id=>catalog.find(x=>x.id===id);

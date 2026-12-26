@@ -11,6 +11,10 @@ jobs:
       - run: npm test
       - run: python3 release/build.py
       - run: python3 release/smoke.py release-output/AshenReach-0.7.0.zip
+      - name: Local and hosted ground combat browser smoke
+        run: node tools/verify-ground-browser.mjs
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
       - name: Real browser Armada smoke
         run: node tools/verify-armada-browser.mjs
         env:
