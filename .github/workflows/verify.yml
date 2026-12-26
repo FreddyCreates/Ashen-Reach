@@ -22,6 +22,7 @@ jobs:
       - name: Armada simulation and HTTP capacity receipt
         run: node tools/measure-armada-capacity.mjs | tee qa-output/armada-capacity.json
       - name: Full universe browser smoke
+        if: ${{ !cancelled() }}
         run: node tools/verify-world-browser.mjs
         env:
           CHROME_BIN: /usr/bin/google-chrome

@@ -58,6 +58,8 @@ try{
  await host.wait(()=>host.evaluate("!document.querySelector('#match').hidden&&!document.querySelector('#start').hidden"));
  const room=(await host.evaluate("document.querySelector('#connection').textContent")).replace('Room ','');
  assert.match(room,/^[0-9a-f]{6}$/);
+ const checkpointPath=join(state,'fleet-rooms',room+'.json');
+ const readCheckpoint=async()=>JSON.parse(JSON.parse(await readFile(checkpointPath,'utf8')).payload);
 
  await guest.cdp('Page.navigate',{url:address+'/fleet.html?room='+room});
  await guest.wait(()=>guest.evaluate("document.readyState==='complete'&&document.querySelector('#create').textContent.includes('Join invited')"));
@@ -86,26 +88,29 @@ try{
  await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'w'}))");
  await guest.wait(()=>guest.evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
  await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:'w'}))");
- assert.match(await host.evaluate("document.querySelector('#roster').textContent"),/Lantern Host \[you\].*Ember Wing/);
- assert.match(await guest.evaluate("document.querySelector('#roster').textContent"),/Lantern Host.*Ember Wing \[you\]/);
-
- // Block only this browser's room transport, not the host or the renderer.
- // The guest's reserved ship must fly under AI, then be reclaimed in place.
+ // The on-screen roster is a bounded nearby-ship view, not a global list.
+ // At 96 combatants an opposing pilot may legitimately be out of range.
+ const hostId=await host.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id");
  const guestId=await guest.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id");
+ assert.match(await host.evaluate("document.querySelector('#roster').textContent"),/Lantern Host \[you\]/);
+ assert.match(await guest.evaluate("document.querySelector('#roster').textContent"),/Ember Wing \[you\]/);
+ await wait(async()=>{const c=await readCheckpoint();return c.game.ships[hostId].name==='Lantern Host'&&c.game.ships[guestId].name==='Ember Wing'&&!c.game.ships[hostId].bot&&!c.game.ships[guestId].bot});
+ // Block only this browser's room transport, not the host or the renderer.
+ // Verify relief on the authoritative reserved vessel, even if it leaves the
+ // host's bounded rendering radius. The other browser must still see two seats.
  await guest.cdp('Network.enable');
  await guest.cdp('Network.setBlockedURLs',{urls:['*/api/fleet?*']});
- await host.wait(()=>host.evaluate("document.querySelector('#roster').textContent.includes('Ember Wing [AI relief]')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
+ await wait(async()=>{const c=await readCheckpoint();const ship=c.game.ships[guestId];return ship.name==='Ember Wing'&&!ship.bot&&ship.relief===true});
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots')&&document.querySelector('#sector').textContent.includes('in AI relief')"));
  await guest.wait(()=>guest.evaluate("document.querySelector('#connection').textContent.includes('reconnecting')"));
  await guest.cdp('Network.setBlockedURLs',{urls:[]});
  await guest.wait(()=>guest.evaluate("document.querySelector('#connection').textContent.startsWith('Room ')&&!document.querySelector('#connection').textContent.includes('reconnecting')&&document.querySelector('#roster').textContent.includes('Ember Wing [you]')"));
  assert.equal(await guest.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id"),guestId);
- await host.wait(()=>host.evaluate("document.querySelector('#roster').textContent.includes('Ember Wing')&&!document.querySelector('#roster').textContent.includes('Ember Wing [AI relief]')&&document.querySelector('#sector').textContent.includes('2 human pilots')"));
+ await wait(async()=>{const c=await readCheckpoint();const ship=c.game.ships[guestId];return ship.name==='Ember Wing'&&!ship.bot&&!ship.relief});
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots')"));
 
  // Kill the real authoritative host after a periodic checkpoint; reconnect the
  // same two live pages without refreshing, rejoining, or resetting the round.
- const hostId=await host.evaluate("JSON.parse(sessionStorage.getItem('fleet-seat')).id");
- const checkpointPath=join(state,'fleet-rooms',room+'.json');
- const readCheckpoint=async()=>JSON.parse(JSON.parse(await readFile(checkpointPath,'utf8')).payload);
  const before=await wait(async()=>{const c=await readCheckpoint();return c.game.stage==='battle'&&c.game.tickId>=20&&c.game.time<119?c:null});
  const exited=once(server,'exit');
  server.kill('SIGKILL');await exited;
