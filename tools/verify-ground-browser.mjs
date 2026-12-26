@@ -18,7 +18,7 @@ try {
  ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const cb=pending.get(m.id);if(cb){pending.delete(m.id);m.error?cb.reject(Error(m.error.message)):cb.resolve(m.result)}}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)});
  const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
  const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
- await cdp('Runtime.enable');await cdp('Page.enable');
+ await cdp('Runtime.enable');await cdp('Page.enable');await cdp('Page.bringToFront');
  server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ASHEN_MULTIPLAYER:'1',STATE_DIR:join(dir,'state')},stdio:['ignore','pipe','inherit']});
  const address=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Server not ready')),10000);server.stdout.on('data',d=>{const m=String(d).match(/http:\/\/127\.0\.0\.1:\d+/);if(m){clearTimeout(timer);resolve(m[0])}});server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'))})});
  await mkdir('qa-output',{recursive:true});
@@ -30,13 +30,16 @@ try {
   await evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(b=>b.textContent===${JSON.stringify(label)}).click()`);
  };
  const tap=async(selector)=>{
-  const point=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)}),r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,visible:r.width>=44&&r.height>=44&&el===document.elementFromPoint(x,y)}})()`);
-  assert.ok(point.visible,'touch target not reachable: '+selector);
+  const point=await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)}),r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,viewport:{scale:visualViewport.scale,x:visualViewport.offsetLeft,y:visualViewport.offsetTop,width:visualViewport.width,height:visualViewport.height},visible:r.width>=44&&r.height>=44&&el===document.elementFromPoint(x,y)}})()`);
+  assert.ok(point.visible,'touch target not reachable: '+selector);console.log('Touch target',JSON.stringify(point));
   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x,y:point.y}]});
+  await sleep(90);
   await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  console.log('Touch trace',JSON.stringify(await evaluate('window.__groundTouchEvents.slice(-8)')));
  };
  try{
  await wait(()=>evaluate("document.querySelector('#boot-screen').hidden&&document.querySelector('.launch-row button')"));
+ await evaluate(`(()=>{window.__groundTouchEvents=[];for(const type of ['pointerdown','pointerup','pointercancel','touchstart','touchend','touchcancel','click'])document.addEventListener(type,e=>{window.__groundTouchEvents.push({type,target:e.target.id||e.target.textContent?.slice(0,40),pointer:e.pointerType||null});if(window.__groundTouchEvents.length>40)window.__groundTouchEvents.shift()},true)})()`);
  await click('Launch into open space');
  await wait(()=>evaluate("document.body.classList.contains('world-flight')"));
  const openTools=()=>evaluate("document.querySelector('#journey-tool-toggle').click()");
@@ -60,5 +63,5 @@ try {
  await click('Exit warfront','#actions button');await wait(()=>evaluate("document.body.classList.contains('world-flight')"));
  assert.deepEqual(errors,[]);
  console.log('Mobile ground path: orbital landing, disembark, touch discharge/recharge, board, enlist, authoritative discharge/recharge and return passed');
-}catch(e){console.error('GROUND PLAY FAILURE',e.message,JSON.stringify(errors),await evaluate("document.body.innerText.slice(0,1800)"));throw e}
+}catch(e){console.error('GROUND PLAY FAILURE',e.message,JSON.stringify(errors),JSON.stringify(await evaluate('window.__groundTouchEvents||[]')),await evaluate("document.body.innerText.slice(0,1800)"));throw e}
 }finally{ws?.close();server?.kill();chrome.kill();await sleep(300);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{})}

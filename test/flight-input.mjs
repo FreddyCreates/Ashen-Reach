@@ -114,3 +114,17 @@ test('short ground trigger survives keyup and blur clears queued fire',()=>{
  key(' ');events.keyup({key:' '});assert.equal(mock.groundFireLatch,true);
  events.blur();assert.equal(mock.groundFireLatch,false);assert.equal(mock.war.fireQueued,false);
 });
+
+test('mobile trigger dispatches immediately, deduplicates touch/pointer and queues hosted fire even after release',()=>{
+ const events={},button={addEventListener(n,f){events[n]=f},setPointerCapture(){throw Error('capture unavailable')}};
+ let shots=0;const ctx={keys:new Set(),g:{mode:'surface',expedition:{}},ledger:{},war:null,overlay:false,districtOpen:false,$:()=>button,audio:{resume(){}},fireGround(){shots++}};
+ runInNewContext(source.slice(source.indexOf("const worldFire="),source.indexOf("const flightKeys=")),ctx);
+ const e={button:0,pointerId:1,preventDefault(){}};
+ button.onpointerdown(e);events.touchstart(e);button.onpointerup(e);events.touchend(e);
+ assert.equal(shots,1);assert.equal(ctx.keys.has('fire'),false);
+ events.touchstart(e);events.touchend(e);assert.equal(shots,2);
+ ctx.war={fireQueued:false};button.onpointerdown(e);button.onpointerup(e);
+ assert.equal(ctx.war.fireQueued,true);assert.equal(shots,2);
+ ctx.war.fireQueued=false;ctx.overlay=true;events.touchstart(e);events.touchcancel(e);
+ assert.equal(ctx.war.fireQueued,false);
+});

@@ -364,3 +364,5 @@ body.ground-combat .hud-horizon,body.ground-combat .hud-crosshair{display:none}
  body.ground-combat #actions button{min-height:44px;padding:7px 10px;font-size:11px}
  body.ground-combat #hud{max-width:88vw;font-size:11px;padding:6px 8px}
 }
+
+#world-fire{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}

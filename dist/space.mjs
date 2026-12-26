@@ -975,8 +975,27 @@ document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockEleme
 const steer={x:0,y:0},clearSteer=bindStick($('world-steer'),steer);
 $('journey-tool-toggle').onclick=()=>{const open=!document.body.classList.contains('journey-tools-open');document.body.classList.toggle('journey-tools-open',open);$('journey-tool-toggle').setAttribute('aria-expanded',String(open));stop()};
 const worldFire=$('world-fire');
-worldFire.onpointerdown=e=>{e.preventDefault();worldFire.setPointerCapture(e.pointerId);keys.add('fire');if(g.mode==='surface')groundFireLatch=true;audio.resume()};
-worldFire.onpointerup=worldFire.onpointercancel=worldFire.onlostpointercapture=()=>keys.delete('fire');
+// A press is a shot request, not a transient frame-level hold. Touchscreens
+// may dispatch both touch and pointer events; only the first begins the hold.
+function beginWorldFire(){
+ if(overlay||districtOpen||keys.has('fire'))return;
+ keys.add('fire');
+ if(g.mode==='surface'){
+  if(war)war.fireQueued=true;else fireGround(g.expedition,ledger);
+ }
+ audio.resume();
+}
+function endWorldFire(){keys.delete('fire')}
+worldFire.onpointerdown=e=>{
+ if(e.button!==0)return;
+ e.preventDefault();beginWorldFire();
+ try{worldFire.setPointerCapture(e.pointerId)}catch{/* Touch fallback remains active. */}
+};
+worldFire.onpointerup=worldFire.onpointercancel=worldFire.onlostpointercapture=endWorldFire;
+worldFire.addEventListener('touchstart',e=>{e.preventDefault();beginWorldFire()},{passive:false});
+for(const type of ['touchend','touchcancel'])worldFire.addEventListener(type,e=>{e.preventDefault();endWorldFire()},{passive:false});
+// The native button remains operable by keyboard and assistive technology.
+worldFire.onclick=e=>{if(e.detail===0){beginWorldFire();endWorldFire()}};
 const flightKeys=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','i','k','u','j',' ','shift']);
 const actionKeys=new Set(['e','f','v','escape','r','c']);
 window.addEventListener('keydown',e=>{
