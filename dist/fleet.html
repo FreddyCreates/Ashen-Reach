@@ -30,12 +30,14 @@
       <label>Battlefront <select id="front-size"><option value="1">Local engagement · 1 sector</option><option value="4">Task force · 4 sectors</option><option value="12">Campaign front · 12 sectors</option><option value="max">Grand front · 2,000 ships (hosted)</option></select></label>
       <label>Campaign theater <select id="theater"><option value="">Practice battle · no territorial change</option><option value="0">Aurelia orbit</option><option value="1">Nacre orbit</option><option value="2">Veyra orbit</option><option value="3">Orison orbit</option></select></label>
       <p id="campaign-status">Strategic state loads from the hosted universe. Decisive victories claim the selected world; destroyed capital ships remain unavailable there until rebuilt.</p>
+      <label>Online faction <select id="faction"><option value="">Automatic assignment</option><option value="lantern">Lantern fleet</option><option value="ember">Ember fleet</option></select></label>
       <label>Online entry sector (optional) <input id="deploy-sector" type="number" min="1" max="334" step="1" placeholder="Automatic" /></label>
       <label>Flight engine <select id="flight-mode"><option value="armada">3D Armada</option><option value="classic">Classic relay</option></select></label>
       <div>
         <button id="solo">Play solo · practice</button><button id="create">Host online battle</button
         ><button id="refresh">Find rooms</button>
       </div>
+      <form id="join-form"><label for="room-code">Join friends by room code or invite link</label><div class="join-fields"><input id="room-code" type="text" placeholder="Six-character room code" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="2048" /><button id="join-code" type="submit">Join room</button></div><output id="join-feedback" aria-live="polite"></output></form>
       <div id="rooms"></div><button id="history">Battle history</button><pre id="history-results" style="white-space:pre-wrap"></pre>
     </section>
     <section id="match" hidden>
@@ -66,7 +68,18 @@
       <p>
         WASD or arrows to fly. In flight view, W advances from your deck and A/D strafe. The map uses absolute directions. Classic fire tracks the nearest rival. In 3D Armada, fire follows the nose; J/L yaw, I/K pitch, U/O roll, R/F lift and B brake. Capital ships can be destroyed.
         E restores up to 40 hull every 16 seconds.
-      </p></aside><button id="start">Launch battle</button><button id="return-after-battle" data-return-world hidden>Return to universe</button>
+      </p></aside>
+      <section id="ready-room" aria-label="Ready room" hidden>
+        <div class="ready-heading"><strong id="ready-title">Ready room</strong><span id="ready-faction"></span></div>
+        <p id="ready-pilots"></p>
+        <div id="ready-share">
+          <label for="invite-url">Room <strong id="ready-code"></strong> · invite friends</label>
+          <div class="join-fields"><input id="invite-url" aria-label="Room invite link" readonly type="url" /><button id="ready-invite">Copy invite</button></div>
+          <span id="invite-status" role="status"></span>
+        </div>
+        <p id="ready-status"></p>
+        <div class="ready-actions"><button id="start" hidden>Launch battle</button><button id="ready-leave">Leave room</button><button id="return-after-battle" data-return-world hidden>Return to universe</button></div>
+      </section>
     </section>
     <output id="notice"></output>
   </main>

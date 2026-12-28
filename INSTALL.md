@@ -40,8 +40,14 @@ To run freight, keep mined ore aboard, plot Nacre from **Bridge → Hearth harbo
 
 Extract the release and run `npm start` in the AshenReach folder. Open
 `http://localhost:4178/`, board a ship, and choose **Bridge → Armada · Fleet warfare**. The lobby inherits your selected hull and current founding world. Use Practice or solo with `npm start`; run `npm run multiplayer` with a persistent STATE_DIR for strategic theater battles. A completed strategic result displays confirmation after the server settles it. Return to universe releases the room seat and restores your saved hangar and hull.
-Choose your hull and callsign, host a room and copy its invite. The host can
-launch alone or with other pilots. AI fills vacant positions. Each additional
+Choose your hull, callsign and online faction (Automatic, Lantern or Ember).
+Host a room and share the link or six-character code displayed in the ready room.
+Friends can open the invitation or enter the code in Relay War on the **same
+server**. Choose the same faction for co-op against AI, or opposite factions
+for head-to-head combat. A full selected faction/sector rejects the request
+rather than silently placing the pilot on another team. The ready room shows
+your actual faction and the total occupied seats per fleet, including reserved
+AI-relief seats. Only the host launches. AI fills vacant positions. Each additional
 group of six opens another sector of the same battle, up to a room limit of
 2,000 seats. This limit is experimental. Local stress tests exceeded the
 100 ms input interval at 2,000 seats. Size hosted sessions by measured latency.
@@ -54,7 +60,7 @@ points wins, or the highest score after two minutes. Clients receive up to
 48 ships and 96 shots near their sector, including their own ship.
  The same host can launch a rematch after the result.
 
-For two devices on a LAN, start with `HOST=0.0.0.0 npm start` and visit the
+For two devices on a LAN, start with `HOST=0.0.0.0 npm run multiplayer` and visit the
 host computer's LAN address on port 4178 before copying the invitation.
 For hosted play, run one instance of the included Node container with HTTPS
 in front of its HTTP port. It accepts the hosting provider's PORT variable.

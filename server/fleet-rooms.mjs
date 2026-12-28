@@ -154,6 +154,9 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       return reply(403, { error: 'Origin mismatch' });
     const q = url.searchParams,
       action = q.get('action');
+    const faction=q.get('faction')||'';
+    if((action==='create'||action==='join')&&!['','lantern','ember'].includes(faction))return reply(400,{error:'Choose Automatic, Lantern or Ember'});
+    const team=faction===''?null:Number(faction==='ember');
     const deploy=q.get('deploySector');
     const preferred=deploy==null||deploy===''?null:Number(deploy)-1;
     const selectedTheater=q.get('theater');
@@ -193,9 +196,11 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
         expand(g);
         r.names.push(...g.ships.slice(r.names.length).map(ship => ship.name));
       }
-      const eligible=s=>s.bot&&(preferred===null||sectorOf(s)===preferred);
+      const eligible=s=>s.bot&&(team===null||s.team===team)&&(preferred===null||sectorOf(s)===preferred);
       const s = g.ships.find(s=>eligible(s)&&s.hp>0)||g.ships.find(eligible);
-      if (!s) return reply(409, { error: preferred===null?'Room full':'No AI vessel available in that sector. Choose another or automatic entry.' });
+      if (!s) return reply(409, { error: team!==null
+        ?'No '+(team===0?'Lantern':'Ember')+' AI vessel available'+(preferred===null?'':' in that sector')+'. Choose another fleet, sector or automatic entry.'
+        :preferred===null?'Room full':'No AI vessel available in that sector. Choose another or automatic entry.' });
       const token = randomBytes(24).toString('hex');
       const hashed=tokenDigest(token);
       r.tokens.set(hashed, s.id);
@@ -285,11 +290,13 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       return items.slice().sort((a,b) => distance(a) - distance(b)).slice(0, limit);
     };
     const ships = nearby(r.views.ships[sector].filter(s => s !== pilot), 47);
+    const factionPilots=[0,0];
+    for(const memberId of r.members.keys())factionPilots[g.ships[memberId].team]++;
     return reply(200, { host, commanders:commanders(r), game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,theater:r.theater??null,
       mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
       campaign:r.theater==null?'practice':'strategic',
-      sector, sectors: g.relays.length, pilots: r.members.size, reliefPilots: [...r.members.keys()].filter(id=>g.ships[id].relief).length, fleetSize: g.sectorSize, combatants: g.ships.length,
+      sector, sectors: g.relays.length, pilots: r.members.size, factionPilots, reliefPilots: [...r.members.keys()].filter(id=>g.ships[id].relief).length, fleetSize: g.sectorSize, combatants: g.ships.length,
       front:r.views.front,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),
       shots: nearby(r.views.shots[sector], 96)

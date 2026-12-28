@@ -52,26 +52,56 @@ try{
   await browser.cdp('Emulation.setDeviceMetricsOverride',{width:844,height:390,deviceScaleFactor:1,mobile:true});
   await browser.cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
  }
- await host.cdp('Page.navigate',{url:address+'/fleet.html'});
+ // Host enters through the shipped game, not a test-only room endpoint.
+ await host.cdp('Page.navigate',{url:address+'/'});
+ await host.wait(()=>host.evaluate("document.querySelector('.launch-row button')&&document.querySelector('#boot-screen').hidden"));
+ await host.evaluate("document.querySelector('.launch-row button').click()");
+ await host.wait(()=>host.evaluate("!document.querySelector('.launch-row button')"));
+ await host.evaluate("document.querySelector('#menu').click()");
+ await host.wait(()=>host.evaluate("[...document.querySelectorAll('#choices button')].some(b=>b.textContent==='Armada · Fleet warfare')"));
+ await host.evaluate("[...document.querySelectorAll('#choices button')].find(b=>b.textContent==='Armada · Fleet warfare').click()");
  await host.wait(()=>host.evaluate("document.readyState==='complete'&&!!document.querySelector('#create')"));
- await host.evaluate("document.querySelector('#name').value='Lantern Host';document.querySelector('#fleet-size').value='24';document.querySelector('#front-size').value='4';document.querySelector('#create').click()");
+ await host.evaluate("document.querySelector('#theater').value='';document.querySelector('#faction').value='lantern';document.querySelector('#name').value='Lantern Host';document.querySelector('#fleet-size').value='24';document.querySelector('#front-size').value='4';document.querySelector('#create').click()");
  await host.wait(()=>host.evaluate("!document.querySelector('#match').hidden&&!document.querySelector('#start').hidden"));
  const room=(await host.evaluate("document.querySelector('#connection').textContent")).replace('Room ','');
  assert.match(room,/^[0-9a-f]{6}$/);
  const checkpointPath=join(state,'fleet-rooms',room+'.json');
  const readCheckpoint=async()=>JSON.parse(JSON.parse(await readFile(checkpointPath,'utf8')).payload);
 
- await guest.cdp('Page.navigate',{url:address+'/fleet.html?room='+room});
- await guest.wait(()=>guest.evaluate("document.readyState==='complete'&&document.querySelector('#create').textContent.includes('Join invited')"));
- await guest.evaluate("document.querySelector('#name').value='Ember Wing';document.querySelector('#create').click()");
- await guest.wait(()=>guest.evaluate("!document.querySelector('#match').hidden"));
- await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots')"));
+ // A friend can join from the regular lobby with a pasted uppercase code.
+ const invite=await host.evaluate("document.querySelector('#invite-url').value");
+ assert.equal(invite,address+'/fleet.html?room='+room);
+ assert.equal(await host.evaluate("document.querySelector('#ready-code').textContent"),room.toUpperCase());
+ await guest.cdp('Page.navigate',{url:address+'/fleet.html'});
+ await guest.wait(()=>guest.evaluate("document.readyState==='complete'&&!!document.querySelector('#join-code')"));
+ await guest.evaluate("document.querySelector('#name').value='Lantern Friend';document.querySelector('#faction').value='lantern';document.querySelector('#room-code').value="+JSON.stringify(room.toUpperCase())+";document.querySelector('#join-code').click()");
+ for(const browser of [host,guest]){
+  await browser.wait(()=>browser.evaluate("!document.querySelector('#ready-room').hidden&&document.querySelector('#ready-pilots').textContent.includes('2 Lantern / 0 Ember')&&document.querySelector('#ready-faction').textContent==='You · Lantern'"));
+  assert.ok(await browser.evaluate("(()=>{const r=document.querySelector('#ready-room').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth})()"),'Ready room fits the mobile landscape viewport');
+ }
+ assert.ok(await guest.evaluate("document.querySelector('#start').hidden&&document.querySelector('#ready-status').textContent.includes('Waiting')"));
+ await mkdir('qa-output',{recursive:true});
+ const ready=await host.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
+ assert.ok(ready.data.length>20000);
+ await writeFile('qa-output/armada-friends-ready.png',Buffer.from(ready.data,'base64'));
  await host.evaluate("document.querySelector('#start').click()");
  for(const browser of [host,guest]){
-  await browser.wait(()=>browser.evaluate("document.querySelector('#status').textContent.includes('ALT')&&document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')"));
+  await browser.wait(()=>browser.evaluate("document.querySelector('#ready-room').hidden&&document.querySelector('#status').textContent.includes('Lantern fleet')&&document.querySelector('#status').textContent.includes('ALT')&&document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')"));
   assert.ok(await browser.evaluate("document.querySelector('.viewport').getBoundingClientRect().height>=innerHeight*.95"));
  }
-
+ await guest.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'w',code:'KeyW'});
+ await guest.wait(()=>guest.evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
+ await guest.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'w',code:'KeyW'});
+ await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));
+ await guest.wait(()=>guest.evaluate("!document.querySelector('#lobby').hidden"));
+ // The same public invitation supports a friend who wants the opposing fleet.
+ await guest.cdp('Page.navigate',{url:invite});
+ await guest.wait(()=>guest.evaluate("document.readyState==='complete'&&document.querySelector('#create').textContent.includes('Join invited')"));
+ await guest.evaluate("document.querySelector('#name').value='Ember Wing';document.querySelector('#faction').value='ember';document.querySelector('#create').click()");
+ await guest.wait(()=>guest.evaluate("document.querySelector('#status').textContent.includes('Ember fleet')&&document.querySelector('#status').textContent.includes('ALT')"));
+ await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('2 human pilots')&&document.querySelector('#status').textContent.includes('Lantern fleet')"));
+ console.log('Normal entry → hosted ready room → uppercase code join as allies → live co-op flight → leave → invite-link join as opposing pilot passed.');
  // A host order must cross the HTTP authority boundary and appear in the guest client.
  await host.evaluate("document.querySelector('#pause-menu').click();document.querySelector('[data-order=siege]').click()");
  await host.wait(()=>host.evaluate("document.querySelector('#order-status').textContent.includes('Lantern order: siege')"));

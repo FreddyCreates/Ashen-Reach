@@ -252,3 +252,46 @@ test('grand front admits humans into distant live AI seats without teleport or n
  assert.ok(view.game.ships.length<=48);
  assert.deepEqual(view.game.front,started.game.front);
 });
+
+test('friends can choose the same or opposing faction without silent reassignment',async t=>{
+  const server=createServer(fleetService({clock:()=>100000}));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port+'/api/fleet';
+  async function post(action,seat={},values={}){
+    const r=await fetch(url+'?'+new URLSearchParams({action,room:seat.code||'',...values}),{
+      method:'POST',headers:{Authorization:'Bearer '+(seat.token||'')}
+    });
+    return {status:r.status,data:await r.json()};
+  }
+  assert.equal((await post('create',{}, {faction:'bogus'})).status,400);
+  assert.deepEqual(await (await fetch(url)).json(),[]);
+  const leader=(await post('create',{}, {faction:'lantern',fleetSize:'6',mode:'armada'})).data;
+  const ally=(await post('join',leader,{faction:'lantern'})).data;
+  const enemy=(await post('join',leader,{faction:'ember',deploySector:'1'})).data;
+  assert.equal(new Set([leader.id,ally.id,enemy.id]).size,3);
+  assert.equal((await post('join',leader,{faction:'bogus'})).status,400);
+  for(const [seat,team] of [[leader,0],[ally,0],[enemy,1]]){
+    const {data:{game,host}}=await post('input',seat);
+    assert.equal(host,leader.id);
+    assert.deepEqual(game.factionPilots,[2,1]);
+    assert.equal(game.ships.find(s=>s.id===seat.id).team,team);
+    assert.equal(JSON.stringify(game).includes(seat.token),false);
+  }
+  const wing=(await post('join',leader,{faction:'lantern'})).data;
+  const full=await post('join',leader,{faction:'lantern'});
+  assert.equal(full.status,409);
+  assert.match(full.data.error,/No Lantern AI vessel available/);
+  assert.deepEqual((await post('input',leader)).data.game.factionPilots,[3,1]);
+  const auto=(await post('join',leader)).data;
+  assert.equal((await post('input',auto)).data.game.ships.find(s=>s.id===auto.id).team,1);
+  assert.equal((await post('start',ally)).status,403);
+  assert.equal((await post('start',leader)).data.game.stage,'battle');
+  assert.equal((await post('leave',wing)).status,200);
+  const late=(await post('join',leader,{faction:'lantern',deploySector:'1'})).data;
+  assert.equal(late.id,wing.id);
+  const round=(await post('input',late)).data.game;
+  assert.equal(round.stage,'battle');
+  assert.equal(round.ships.find(s=>s.id===late.id).team,0);
+  assert.deepEqual(round.factionPilots,[3,2]);
+});
