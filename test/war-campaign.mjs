@@ -156,6 +156,10 @@ test('only hosted Armada with strategic persistence may select a theater; legacy
     assert.equal(game.theater,null);
     assert.equal(game.campaign,'practice');
     assert.equal((await command('leave')).status,200);
-    assert.equal((await command('input')).status,403);
+    // The room reaper may remove the now-empty room between the two HTTP
+    // requests; either response must deny the old seat, never reauthorize it.
+    const revoked=await command('input');
+    assert.ok([403,404].includes(revoked.status));
+    assert.equal((await revoked.json()).error,revoked.status===403?'Seat expired':'Room closed');
   }
 });

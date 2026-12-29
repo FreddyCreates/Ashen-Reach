@@ -1,6 +1,7 @@
 import {sortieSelection,campaignResultText} from './campaign-sortie.mjs';
 import {bindStick,combineAxis} from './touch-flight.mjs';
 import {roomCode,inviteUrl} from './fleet-invite.mjs';
+import {fireContact} from './armada-fire-control.mjs';
 import {localArmada} from './local-armada.mjs';
 const $ = (id) => document.getElementById(id),
   canvas = document.querySelector('canvas'),
@@ -35,6 +36,55 @@ let seat,
   timer,
   busy = false;
 let reconnecting=false, waypoint=null, leaving=false;
+let targetId=null,lockedContact=null,lastFireHits=null,lastFireTick=null,impactUntil=0;
+function clearFireControl(){
+  targetId=null;lockedContact=null;lastFireHits=null;lastFireTick=null;impactUntil=0;
+  $('fire-control').hidden=true;$('fire-markers').hidden=true;
+}
+function marker(id,point){
+  const el=$(id);el.hidden=!point;
+  if(point){el.style.left=point[0]+'%';el.style.top=point[1]+'%';}
+}
+function updateFireControl(g,me,cycle=false){
+  const enabled=g.stage==='battle'&&g.mode==='armada'&&me.hp>0;
+  if(!enabled){clearFireControl();return;}
+  if(lastFireTick!==null&&(g.tickId??0)<lastFireTick){lastFireHits=null;impactUntil=0;targetId=null;}
+  lastFireTick=g.tickId??0;
+  const hits=me.weaponHits??0,shots=me.weaponShots??0;
+  if(lastFireHits!==null&&hits>lastFireHits&&!reconnecting&&!me.relief)impactUntil=performance.now()+1000;
+  lastFireHits=hits;
+  lockedContact=fireContact(g,me,targetId,cycle);
+  targetId=lockedContact?.target.id??null;
+  $('fire-control').hidden=false;
+  $('fire-markers').hidden=!flight;
+  $('fire-shots').textContent=String(shots);$('fire-hits').textContent=String(hits);
+  const cooldown=Math.max(0,me.cool??0);
+  $('fire-ready').textContent=cooldown>0?'RECHARGING '+cooldown.toFixed(1)+' s':'WEAPON READY';
+  $('fire-ready').dataset.ready=String(cooldown===0);
+  const c=lockedContact;
+  $('target-next').disabled=!c;
+  $('fire-target').textContent=c?(c.target.name??factions[c.target.team]+' capital'):'No hostile contact';
+  $('fire-range').textContent=c?Math.round(c.range)+' m · Hull '+Math.ceil(c.target.hp):'Current sensor envelope';
+  const guidance=$('fire-guidance');
+  if(c){
+    const deg=r=>Math.round(Math.abs(r)*180/Math.PI);
+    const steering=(deg(c.yaw)>2?(c.yaw>0?'R ':'L ')+deg(c.yaw)+'°':'Yaw aligned')+' · '+(deg(c.pitch)>2?(c.pitch>0?'UP ':'DOWN ')+deg(c.pitch)+'°':'Pitch aligned');
+    guidance.textContent=(c.solution?(c.aligned?'ALIGNED · ':'LEAD '+c.solution.time.toFixed(1)+' s · '):'OUT OF RANGE · ')+steering;
+    guidance.dataset.yaw=String(c.yaw);guidance.dataset.pitch=String(c.pitch);
+    guidance.dataset.state=c.aligned?'aligned':c.solution?'lead':'range';
+  }else{
+    guidance.textContent='Turn toward hostile contacts';
+    delete guidance.dataset.yaw;delete guidance.dataset.pitch;guidance.dataset.state='search';
+  }
+  $('lead-marker').dataset.aligned=String(!!c?.aligned);
+  $('impact-marker').hidden=performance.now()>=impactUntil;
+}
+function cycleTarget(){
+  if(!game||!seat||!$('flight-menu').hidden)return;
+  const me=game.ships.find(s=>s.id===seat.id);
+  if(me)updateFireControl(game,me,true);
+}
+$('target-next').onclick=cycleTarget;
 async function api(action, values = {}, credential = seat, signal) {
   if(localSession)return localSession.command(action,values);
   const q = new URLSearchParams({
@@ -122,6 +172,7 @@ async function join(code) {
   }
 }
 function activate() {
+  clearFireControl();
   document.body.classList.add('in-battle');
   $('lobby').hidden = true;
   $('match').hidden = false;
@@ -139,6 +190,7 @@ function activate() {
   timer = setInterval(poll, 100);
 }
 function reset() {
+  clearFireControl();
   document.body.classList.remove('in-battle');
   clearInterval(timer);menu(false);
   localSession=null;
@@ -179,7 +231,7 @@ async function poll() {
     },currentSeat,localSession?undefined:AbortSignal.timeout(4000));
     if (seat !== currentSeat) return;
     if(reconnecting){
-      reconnecting=false;
+      reconnecting=false;lastFireHits=null;impactUntil=0;
       $('connection').textContent='Room '+seat.code;
       if($('notice').textContent==='Reconnecting — AI may helm your ship')$('notice').textContent='';
     }
@@ -244,6 +296,7 @@ function render() {
   $('touch-flight').hidden=!live;
   document.body.classList.toggle('armada-mode',g.mode==='armada');
   document.body.classList.toggle('battle-live',live);
+  updateFireControl(g,me);
   $('ready-room').hidden=live;
   if(!live){
     $('ready-title').textContent=g.stage==='finished'?'Battle complete':'Ready room';
@@ -371,7 +424,15 @@ function frame(now) {
   if (game && flight && now-lastDraw >= interval) {
     lastDraw = now;
     const me=seat&&game.ships.find(s=>s.id===seat.id);
-    if(me&&draw)draw(game,me,now);
+    if(me&&draw){
+      const positions=draw(game,me,now,lockedContact);
+      if(positions){
+        marker('bore-marker',positions.bore);marker('contact-marker',positions.contact);marker('lead-marker',positions.lead);
+      }else{
+        marker('bore-marker',null);marker('contact-marker',null);marker('lead-marker',null);
+      }
+      $('impact-marker').hidden=now>=impactUntil;
+    }
   }
   requestAnimationFrame(frame);
 }
@@ -441,6 +502,9 @@ for (const b of document.querySelectorAll('[data-key]')) {
   b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key);
 }
 onkeydown = (e) => {
+  if(e.key.toLowerCase()==='t'&&game?.stage==='battle'&&game.mode==='armada'&&$('flight-menu').hidden){
+    e.preventDefault();if(!e.repeat)cycleTarget();return;
+  }
   if (
     game?.stage === 'battle' && $('flight-menu').hidden &&
     [

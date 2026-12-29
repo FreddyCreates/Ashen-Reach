@@ -90,7 +90,8 @@ export function carrierView(canvas) {
   const cursor=new T.Object3D();
   const direction=new T.Vector3();
   let previous=0, lastSector;
-  return function draw(g,me,now) {
+  const projected=new T.Vector3();
+  return function draw(g,me,now,contact) {
     const k=1-Math.exp(-Math.min(200,now-previous)/62);
     previous=now;
     if(g.time>lastTime+1){for(const obj of [...ships.values(),...capitals])delete obj.userData.hp;for(const e of impacts)e.born=-Infinity;cameraReady=false;}
@@ -165,5 +166,17 @@ export function carrierView(canvas) {
     camera.position.lerp(cameraGoal,cameraReady&&lastSector===g.sector?k:1);cameraReady=true;
     camera.lookAt(cameraTarget);stars.position.copy(camera.position);
     renderer.render(scene,camera);
+    if(g.mode!=='armada'||g.stage!=='battle'||me.hp<=0)return null;
+    // Project simulation-space markers using precisely the same camera,
+    // orientation and sector origin as the rendered ships. Offscreen contacts
+    // are described by the steering readout, never clamped to a false aim point.
+    const project=point=>{
+      projected.set(horizontal(point[1]),point[2],depth(point[0])).project(camera);
+      if(![projected.x,projected.y,projected.z].every(Number.isFinite)||projected.z< -1||projected.z>1||Math.abs(projected.x)>.97||Math.abs(projected.y)>.97)return null;
+      return [(projected.x+1)*50,(1-projected.y)*50];
+    };
+    const aimForward=basis(me.angle,me.pitch,me.roll).forward;
+    const bore=contact?.bore??[me.x,me.y,me.z].map((v,i)=>v+aimForward[i]*160);
+    return {bore:project(bore),contact:contact?project([contact.target.x,contact.target.y,contact.target.z??0]):null,lead:contact?.solution?project(contact.solution.point):null};
   };
 }

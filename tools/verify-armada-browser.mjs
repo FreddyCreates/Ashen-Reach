@@ -34,6 +34,32 @@ try {
   await wait(()=>evaluate("document.querySelector('#status').textContent.includes('ALT')"));
   await wait(()=>evaluate("!document.querySelector('#flight').hidden"));
   assert.ok(await evaluate("document.querySelector('.viewport').getBoundingClientRect().height>=innerHeight*.95"));
+  // Actual flight HUD, keyboard/physical touch target selection and live
+  // weapon emission. No calls to a damage or score setter.
+  await wait(()=>evaluate("!document.querySelector('#fire-control').hidden&&!document.querySelector('#bore-marker').hidden&&document.querySelector('#fire-target').textContent!=='No hostile contact'"));
+  const target=await evaluate("document.querySelector('#fire-target').textContent");
+  const targetButton=await evaluate("(()=>{const b=document.querySelector('#target-next'),r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,w:r.width,h:r.height,hit:b.contains(document.elementFromPoint(x,y))}})()");
+  assert.ok(targetButton.hit&&targetButton.w>=44&&targetButton.h>=44,'Target control reachable on '+label);
+  if(mobile){
+   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:targetButton.x,y:targetButton.y}]});
+   await sleep(90);await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }else{
+   await cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'t',code:'KeyT'});
+   await cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'t',code:'KeyT'});
+  }
+  await wait(()=>evaluate("document.querySelector('#fire-target').textContent!=="+JSON.stringify(target)));
+  await wait(()=>evaluate("document.querySelector('#fire-ready').dataset.ready==='true'"));
+  const initialShots=await evaluate("Number(document.querySelector('#fire-shots').textContent)");
+  if(mobile){
+   const f=await evaluate("(()=>{const b=[...document.querySelectorAll('[data-key]')].find(b=>b.dataset.key===' '),r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,hit:b.contains(document.elementFromPoint(x,y))}})()");
+   assert.ok(f.hit,'Fire is reachable after adding target HUD');
+   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:f.x,y:f.y}]});
+   await sleep(160);await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }else await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
+  await wait(()=>evaluate("Number(document.querySelector('#fire-shots').textContent)>"+initialShots));
+  if(!mobile)await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
+  console.log('Fire control '+label+': '+await evaluate("document.querySelector('#fire-target').textContent+' · '+document.querySelector('#fire-guidance').textContent+' · shots '+document.querySelector('#fire-shots').textContent+' · hits '+document.querySelector('#fire-hits').textContent"));
+
   if(mobile){const p=await evaluate("(()=>{const r=document.querySelector('#move-stick').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x,y:p.y-35}]});await wait(()=>evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'r'}))");
   await wait(()=>evaluate("Number(document.querySelector('#status').textContent.match(/ALT (-?\\d+)/)?.[1])>3"));

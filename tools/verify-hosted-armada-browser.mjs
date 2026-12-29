@@ -91,7 +91,16 @@ try{
  }
  await guest.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'w',code:'KeyW'});
  await guest.wait(()=>guest.evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
+ // The approaching allied pilot must see the real projected lead cue.
+ await guest.wait(()=>guest.evaluate("!document.querySelector('#lead-marker').hidden&&!document.querySelector('#fire-markers').hidden"));
  await guest.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'w',code:'KeyW'});
+ await guest.wait(()=>guest.evaluate("!document.querySelector('#fire-control').hidden&&document.querySelector('#fire-ready').dataset.ready==='true'"));
+ const initialShots=await guest.evaluate("Number(document.querySelector('#fire-shots').textContent)");
+ await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
+ await guest.wait(()=>guest.evaluate("Number(document.querySelector('#fire-shots').textContent)>"+initialShots));
+ await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
+ console.log('Hosted allied pilot used flight controls and discharged a server-owned projectile.');
+
  await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
  await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));
  await guest.wait(()=>guest.evaluate("!document.querySelector('#lobby').hidden"));

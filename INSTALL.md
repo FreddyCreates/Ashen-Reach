@@ -52,6 +52,17 @@ group of six opens another sector of the same battle, up to a room limit of
 2,000 seats. This limit is experimental. Local stress tests exceeded the
 100 ms input interval at 2,000 seats. Size hosted sessions by measured latency.
 
+In 3D flight, use **Target** (or T) to cycle bounded hostile contacts. The
+target panel gives hull, range, left/right yaw and up/down pitch guidance.
+The dashed box marks contact position, the diamond predicts where the
+projectile must meet it, and the white circle shows the actual firing axis
+at that distance. Align circle with diamond, then Fire. The diamond disappears
+outside projected view or projectile range; steering is manual. The weapon
+readiness and vessel shot/hit counts come from the simulation, not button taps.
+HIT flashes only on confirmed impact; moving targets can evade predicted lead.
+Counts belong to the current ship in this round, including AI relief; rematch
+resets them. No target-dependent auto-aim is applied.
+
 In flight view, hold W to fly off the deck and use A/D to cross sectors.
 The tactical map uses absolute directions. The relay moves every 40 seconds.
 Holding it for three uninterrupted seconds calls supporting fire. Each sector

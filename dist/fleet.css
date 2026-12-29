@@ -196,3 +196,31 @@ body.in-battle #notice{position:fixed;z-index:9;bottom:38px;left:20%;right:20%;t
   #ready-share label{margin:2px 0}
   #invite-status{min-height:14px}
 }
+
+
+/* Physical flight feedback: read-only projected markers and a reachable target
+   selector. Keep the central view and dual touch sticks unobstructed. */
+#fire-control{position:absolute;z-index:4;top:calc(env(safe-area-inset-top) + 116px);left:50%;transform:translateX(-50%);width:min(76vw,350px);padding:7px 10px;background:#06111cdc;border:1px solid #819ea258;border-radius:7px;color:#e6eef0;font:11px/1.25 system-ui;pointer-events:none}
+.fire-heading{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fire-heading div{min-width:0}
+#fire-target,#fire-range{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fire-target{color:#ffc28e;font-size:12px}
+#fire-range{font-size:11px;color:#b6cdce}
+#target-next{pointer-events:auto;touch-action:manipulation;min-height:44px;margin:0;padding:6px 9px;font-size:12px}
+#target-next kbd{font:inherit;color:#a1b9c0}
+#fire-guidance{color:#d4e8e9;margin:3px 0;white-space:normal}
+.fire-stats{display:flex;justify-content:space-between;gap:4px;border-top:1px solid #8ba9b633;padding-top:4px;font-variant-numeric:tabular-nums}
+#fire-ready[data-ready="true"]{color:#a8f5cf}
+#fire-ready[data-ready="false"]{color:#f2c086}
+#fire-markers{position:absolute;inset:0;z-index:3;pointer-events:none}
+#fire-markers span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+#contact-marker{width:34px;height:34px;border:1px dashed #ffb37f;border-radius:3px;box-shadow:0 0 6px #080c16}
+#lead-marker{width:17px;height:17px;border:2px solid #ffbe83;transform:translate(-50%,-50%) rotate(45deg)!important;box-shadow:0 0 4px #101014}
+#lead-marker[data-aligned="true"]{border-color:#c0ffdd}
+#bore-marker{width:24px;height:24px;border:1px solid #dbeeee;border-radius:50%;box-shadow:0 0 4px #03080f}
+#bore-marker:before,#bore-marker:after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#dbeeee}
+#bore-marker:before{width:11px;height:1px}#bore-marker:after{height:11px;width:1px}
+#impact-marker{font-size:12px;font-weight:800;color:#cbffdf;letter-spacing:.12em;padding:4px 7px;background:#07151a;border:1px solid #b6ffcf;border-radius:3px;top:56%!important;text-shadow:0 0 8px #9affc3}
+body.armada-mode.flight-active.battle-live .reticle{display:none}
+@media(orientation:landscape){#fire-control{top:auto;bottom:calc(env(safe-area-inset-bottom) + 42px);width:min(37vw,350px);padding:4px 8px}.fire-heading{gap:4px}}
+@media(max-height:350px) and (orientation:landscape){#fire-control{width:min(32vw,350px);font-size:10px}}

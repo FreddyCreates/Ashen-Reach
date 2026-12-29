@@ -119,11 +119,13 @@ for(const mode of ['classic','armada'])test(mode+' AI relief keeps a live vessel
   assert.equal(state.game.orders[0],'capture');
   assert.equal(state.game.reliefPilots,1,'orders cannot restore pilot control');
  }
- // The clock remains fixed while the simulation catches up; no real-time lease race.
- now+=250;
+ // Step the injected clock until a real tick demonstrates relief flight.
+ // A pending pre-relief tick may first apply the captain's reverse thrust,
+ // so one 250 ms window can exactly cancel it rather than move past launch.
  let moved=false;
- for(let i=0;i<30&&!moved;i++){
-  await new Promise(r=>setTimeout(r,30));
+ for(let i=0;i<12&&!moved;i++){
+  now+=250;
+  await new Promise(r=>setTimeout(r,65));
   state=await refreshOthers();
   ship=state.game.ships.find(s=>s.id===owner.id);
   moved=mode==='classic'?ship.x>original.x+0.1:ship.role==='capture'&&Math.hypot(ship.x-original.x,ship.y-original.y,(ship.z??0)-(original.z??0))>0.1;
@@ -143,7 +145,12 @@ for(const mode of ['classic','armada'])test(mode+' AI relief keeps a live vessel
  assert.deepEqual(resumed.commanders,[owner.id,enemy.id]);
  assert.equal(resumed.game.reliefPilots,0);
  assert.equal(reclaimed.hp,ship.hp);
- assert.deepEqual([reclaimed.x,reclaimed.y,reclaimed.z],[ship.x,ship.y,ship.z],'reclaim must not respawn or teleport');
+ // The fixed-clock reaper may execute its pending simulation ticks between
+ // the observation and reclaim HTTP requests. Bound any intervening travel
+ // by the actual elapsed simulation time, and reject a reset to launch.
+ const advanced=Math.max(0,state.game.time-resumed.game.time);
+ assert.ok(Math.hypot(reclaimed.x-ship.x,reclaimed.y-ship.y,(reclaimed.z??0)-(ship.z??0))<=165*advanced+1e-6,'reclaim must not teleport');
+ assert.ok(Math.hypot(reclaimed.x-original.x,reclaimed.y-original.y,(reclaimed.z??0)-(original.z??0))>.1,'reclaim must not respawn');
  if(mode==='armada'){
   now+=751;
   await refreshOthers();
@@ -294,4 +301,35 @@ test('friends can choose the same or opposing faction without silent reassignmen
   assert.equal(round.stage,'battle');
   assert.equal(round.ships.find(s=>s.id===late.id).team,0);
   assert.deepEqual(round.factionPilots,[3,2]);
+});
+
+test('room fire telemetry is emitted by the simulation and visible consistently to both seats',async t=>{
+  const server=createServer(fleetService());
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port+'/api/fleet?';
+  async function post(action,seat={},values={}){
+    const r=await fetch(url+new URLSearchParams({action,room:seat.code||'',...values}),{method:'POST',headers:{Authorization:'Bearer '+(seat.token||'')}});
+    assert.equal(r.status,200);return r.json();
+  }
+  const owner=await post('create',{}, {mode:'armada',fleetSize:'6',faction:'lantern'});
+  const guest=await post('join',owner,{faction:'ember'});
+  const initial=await post('start',owner);
+  const vessel=r=>r.game.ships.find(s=>s.id===owner.id);
+  assert.equal(vessel(initial).weaponShots,0);
+  let fired;
+  // Untrusted telemetry/aim fields are ignored: only the existing fire input
+  // can discharge the weapon when its server-owned cooldown permits.
+  for(let i=0;i<30;i++){
+    const r=await post('input',owner,{fire:'1',weaponShots:'999',weaponHits:'999',target:String(guest.id)});
+    if(vessel(r).weaponShots>0){fired=r;break;}
+    await new Promise(resolve=>setTimeout(resolve,50));
+  }
+  assert.ok(fired,'authoritative input actually fired a bolt');
+  assert.equal(vessel(fired).weaponShots,1);
+  assert.equal(vessel(fired).weaponHits,0);
+  await post('input',owner,{fire:'0'});
+  const view=await post('input',guest);
+  assert.equal(vessel(view).weaponShots,1);
+  assert.equal(vessel(view).weaponHits,0);
 });

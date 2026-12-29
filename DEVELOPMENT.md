@@ -84,3 +84,26 @@ Run `node --test test/campaign-sortie.mjs test/war-campaign.mjs`, plus `node too
 Local planetary expeditions and hosted Relay Crown use the same fictional pulse/carbine weapon profiles, finite charge and recharge, yaw-ray collision circles, terrain line-of-sight and bounded movement. The offline-only Spirit disruptor is still an owned armory upgrade. Sentinels patrol, seek firing range, strafe and back away or recharge rather than damaging by proximity. They have a 950 ms reacquisition interval between shots, giving the opening expedition a playable difficulty while faction infantry uses the normal weapon cadence. Hosted faction NPCs use those tactics through the normal sequenced, authoritative input and reload commands. The old internal target-ID attack and absolute movement bypasses are removed; online commands cannot choose a victim or submit damage. Both modes have held weapons, short-lived shot tracers, confirmed-hit reticles and firing/damage feedback. On touch, left stick moves/ strafes, right stick aims horizontally and a dedicated fire button retains brief taps. Aim is currently horizontal (no vertical targeting or projectile simulation); models, cover, hit registration, animation and WAN latency still need further physical-device playtests.
 
 Run `node --test test/ground-combat.mjs test/assault-combat.mjs test/war-http.mjs`. The fixed-step control-only expedition replay starts in orbit, takes Relay Crown's wormhole and landing approach, disembarks, fights both moving sentinels, gathers all three samples, walks back to the ship and settles exactly once. Run `node tools/verify-ground-browser.mjs` with Chromium for the mobile-emulated normal path through orbital landing, offline fire/reload and hosted faction enlistment/fire/reload/exit. Screenshots go in qa-output.
+
+
+## Armada fire control (issue #39)
+
+The shared 3D bolt profile (520 simulation metres/s, 1.15-second lifetime,
+0.55-second cooldown) now supplies a read-only constant-velocity intercept
+solver in the browser. It uses only nearby snapshot contacts, includes
+altitude and velocity, and projects the actual contact, intercept and
+firing-axis points through the same flight camera. Target/T cycles live
+hostile fighters and deployed capitals; offscreen/out-of-range contacts have
+steering text, never clamped or fabricated projected aim points. Alignment
+is advisory; the simulation still integrates manual controls and determines
+every collision. Vessel emission/hit counters update only at authoritative
+discharge and swept contact, survive respawn/checkpoints, and reset on a new
+round. The HUD adopts existing counts on join/reconnect without a fake hit.
+Target selection is never sent as an authoritative attack command.
+
+Run `node --test test/armada-fire-control.mjs test/fleet-rooms.mjs` for
+intercept geometry, filtering, cooldown, observed collision and HTTP
+authority. `tools/verify-armada-browser.mjs` uses keyboard and actual emulated
+touch targeting/fire in desktop, landscape and portrait; the two-client
+hosted check also verifies a real shot after normal hangar entry. This is
+fictional manual flight feedback, not real-device, WAN or VR certification.

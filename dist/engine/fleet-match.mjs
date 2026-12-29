@@ -41,7 +41,7 @@ export function expand(game) {
       homeSector: sector, homeSlot: i,
       name: sector || i>=6 ? callsigns[i%6] + '-' + sector + '-' + Math.floor(i/6) : callsigns[i],
       bot: true,
-      kills: 0
+      kills: 0,weaponShots:0,weaponHits:0
     };
     spawn(s);
     game.ships.push(s);

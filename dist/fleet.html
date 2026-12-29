@@ -50,6 +50,12 @@
         <canvas id="flight" width="1280" height="720" hidden aria-label="Carrier flight"></canvas>
         <span id="sector"></span></div>
       <div class="reticle" aria-hidden="true"></div>
+      <div id="fire-markers" aria-hidden="true" hidden><span id="contact-marker" hidden></span><span id="lead-marker" hidden></span><span id="bore-marker" hidden></span><span id="impact-marker" hidden>HIT</span></div>
+      <section id="fire-control" aria-label="Armada fire control" hidden>
+        <div class="fire-heading"><div><strong id="fire-target">Searching</strong><small id="fire-range"></small></div><button id="target-next" aria-label="Cycle hostile target">Target <kbd>T</kbd></button></div>
+        <div id="fire-guidance">Align the cross with the lead diamond</div>
+        <div class="fire-stats"><span id="fire-ready">WEAPON READY</span><span>Shots <b id="fire-shots">0</b> · Hits <b id="fire-hits">0</b></span></div>
+      </section>
       <p id="status" aria-live="polite"></p>
       <div id="touch-flight" hidden><div class="flight-stick" id="move-stick" aria-label="Move joystick"><i></i><span>THRUST</span></div><div class="flight-stick" id="aim-stick" aria-label="Aim joystick"><i></i><span>STEER</span></div></div>
       <div id="controls">
@@ -66,7 +72,7 @@
       <button id="invite">Copy invite</button
       ><button id="leave">Leave room</button>
       <p>
-        WASD or arrows to fly. In flight view, W advances from your deck and A/D strafe. The map uses absolute directions. Classic fire tracks the nearest rival. In 3D Armada, fire follows the nose; J/L yaw, I/K pitch, U/O roll, R/F lift and B brake. Capital ships can be destroyed.
+        WASD or arrows to fly. In flight view, W advances from your deck and A/D strafe. The map uses absolute directions. Classic fire tracks the nearest rival. In 3D Armada, fire follows the nose. T or Target cycles nearby hostile contacts. Align the bore cross with the lead diamond; HIT comes only from simulated projectile contact. J/L yaw, I/K pitch, U/O roll, R/F lift and B brake. Capital ships can be destroyed.
         E restores up to 40 hull every 16 seconds.
       </p></aside>
       <section id="ready-room" aria-label="Ready room" hidden>

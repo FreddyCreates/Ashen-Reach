@@ -1,4 +1,5 @@
 import {basis,clamp,wrap,distance3,integrateFlight,segmentHit} from '../flight-dynamics.mjs';
+import {ARMADA_BOLT} from '../armada-fire-control.mjs';
 export function capitalPair(sector){
  return [0,1].map(team=>({id:'capital-'+sector+'-'+team,sector,team,x:team?700:260,y:sector*540+(team?485:55),z:-42,hp:1800,maxHp:1800,radius:55,cool:0}));
 }
@@ -41,7 +42,7 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
   integrateFlight(s,input,h,dt,m.relays.length*540);
   s.cool-=dt;s.spirit=Math.max(0,s.spirit-dt);
   if(input.burst&&s.spirit===0){s.spirit=16;s.hp=Math.min(h.hp,s.hp+40)}
-  if(input.fire&&s.cool<=0){s.cool=.55;shoot(m,s,basis(s.angle,s.pitch,s.roll).forward,520,h.damage,1.15)}
+  if(input.fire&&s.cool<=0){s.cool=ARMADA_BOLT.cooldown;s.weaponShots=(s.weaponShots??0)+1;shoot(m,s,basis(s.angle,s.pitch,s.roll).forward,ARMADA_BOLT.speed,h.damage,ARMADA_BOLT.life)}
  }
  // Reindex after integration; test every swept segment against neighboring sectors.
  const moved=indexBySector(m.ships,m.relays.length);
@@ -56,6 +57,7 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
   }
   if(hit){
    hit.hp=Math.max(0,hit.hp-b.damage);
+   if(b.owner!=null){const vessel=m.ships[b.owner];if(vessel)vessel.weaponHits=(vessel.weaponHits??0)+1;}
    if(hit.hp===0){
     if(typeof hit.id==='number')hit.respawn=4;
     else m.score[b.team]+=5/m.relays.length;

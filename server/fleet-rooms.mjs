@@ -259,7 +259,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       for (const s of ships) {
         spawn(s);
         delete s.relief;
-        s.kills = 0;
+        s.kills = 0;s.weaponShots=0;s.weaponHits=0;
       }
       updatePresence(r,now);
       if(!checkpoint(r,code,now))return unavailable();
