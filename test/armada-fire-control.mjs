@@ -43,18 +43,18 @@ test('real manual fire increments emission and impact only after swept collision
   const pilot=g.ships[0],foe=g.ships[1];
   Object.assign(pilot,{x:150,y:155,z:0,angle:0,cool:0,input:{fire:true}});
   Object.assign(foe,{x:350,y:155,z:0});
-  const hp=foe.hp;
+  const hp=foe.hp,shield=foe.shield;
   tick(g,.05);
   assert.equal(pilot.weaponShots,1);assert.equal(pilot.weaponHits,0);assert.equal(foe.hp,hp);
   for(let i=0;i<9;i++)tick(g,.05);
   assert.equal(pilot.weaponShots,1,'held fire cannot bypass cooldown');
-  assert.equal(pilot.weaponHits,1);assert.equal(foe.hp,hp-hulls[pilot.hull].damage);
+  assert.equal(pilot.weaponHits,1);assert.equal(foe.hp,hp);assert.equal(foe.shield,shield-hulls[pilot.hull].damage);
   // Move the only opponent on the firing axis to another altitude; a shot
   // cannot claim a hit simply because the client keeps firing.
   foe.z=100;pilot.cool=0;tick(g,.05);pilot.input=null;
   for(let i=0;i<24;i++)tick(g,.05);
   assert.equal(pilot.weaponShots,2);assert.equal(pilot.weaponHits,1);
-  spawn(pilot);assert.equal(pilot.weaponHits,1);assert.equal(pilot.weaponShots,2);
+  spawn(pilot,true);assert.equal(pilot.weaponHits,1);assert.equal(pilot.weaponShots,2);
 });
 
 test('solo rematch resets actual weapon stats; legacy ships without counters can emit',()=>{
@@ -86,8 +86,8 @@ test('constant-velocity lead succeeds on a moving 3D target where pointing at it
     pilot.angle=Math.atan2(y,x);pilot.pitch=Math.atan2(z,Math.hypot(x,y));pilot.input={fire:true};
     tick(g,.05);pilot.input=null;
     for(let n=0;n<24;n++)tick(g,.05);
-    return {shots:pilot.weaponShots,hits:pilot.weaponHits,hp:foe.hp};
+    return {shots:pilot.weaponShots,hits:pilot.weaponHits,hp:foe.hp,shield:foe.shield};
   }
-  assert.deepEqual(simulate(false),{shots:1,hits:0,hp:hulls[1].hp});
-  assert.deepEqual(simulate(true),{shots:1,hits:1,hp:hulls[1].hp-hulls[0].damage});
+  assert.deepEqual(simulate(false),{shots:1,hits:0,hp:hulls[1].hp,shield:50});
+  assert.deepEqual(simulate(true),{shots:1,hits:1,hp:hulls[1].hp,shield:50-hulls[0].damage});
 });

@@ -211,7 +211,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       delete s.objective;
       s.name = (q.get('name') || 'Captain').trim().slice(0, 20) || 'Captain';
       s.nextHull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
-      if (g.stage === 'lobby') spawn(s);
+      if (g.stage === 'lobby') spawn(s,g.mode==='armada');
       r.views = null;
       if(!checkpoint(r,code,now))return unavailable();
       return reply(200, { code, token, id: s.id });
@@ -257,7 +257,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       Object.assign(g, fresh, { ships, stage: 'battle' });
       r.views = null;
       for (const s of ships) {
-        spawn(s);
+        spawn(s,g.mode==='armada');
         delete s.relief;
         s.kills = 0;s.weaponShots=0;s.weaponHits=0;
       }

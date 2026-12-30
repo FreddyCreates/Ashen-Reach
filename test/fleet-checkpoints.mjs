@@ -126,3 +126,15 @@ test('a lease older than 45 seconds cannot be revived by process restart',async 
  const state=await command(host,'input',{code,token:'active'});
  assert.equal(state.host,1);assert.equal(state.game.pilots,1);assert.equal(state.game.ships[0].bot,true);
 });
+
+test('Armada shield charge, delay and observed absorption survive checkpoint; older saves migrate empty',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'ashen-shield-checkpoint-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const g=match(6,'armada');g.stage='battle';
+ Object.assign(g.ships[0],{shield:13,shieldDelay:1.75,shieldHitsTaken:2});
+ const legacy=g.ships[1];delete legacy.shield;delete legacy.shieldDelay;delete legacy.shieldHitsTaken;
+ const store=roomCheckpoints(dir);
+ store.save('abcdef',{game:g,roundId:randomUUID(),names:g.ships.map(s=>s.name),members:new Map()});
+ const [[,room]]=store.restore();const [a,b]=room.game.ships;
+ assert.equal(a.shield,13);assert.equal(a.shieldDelay,1.75);assert.equal(a.shieldHitsTaken,2);
+ assert.equal(b.shield,0);assert.equal(b.shieldDelay,5);assert.equal(b.shieldHitsTaken,0);
+});

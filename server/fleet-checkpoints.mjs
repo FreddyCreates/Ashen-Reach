@@ -1,5 +1,6 @@
 // Private, single-writer room checkpoints. Restore authoritative simulation state,
 // never replay a client's last input or persist a reusable bearer credential.
+import {ensureShield} from '../dist/armada-shields.mjs';
 import {createHash,randomUUID} from 'node:crypto';
 import {closeSync,fsyncSync,mkdirSync,openSync,readFileSync,readdirSync,renameSync,statSync,unlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -63,6 +64,7 @@ export function roomCheckpoints(dir){
     }
     for(const [id,s] of g.ships.entries()){
      requireState(s.id===id&&s.bot===!members.has(id)&&Number.isFinite(s.x)&&Number.isFinite(s.y)&&Number.isFinite(s.hp),'Invalid checkpoint vessel');
+     if(g.mode==='armada'){requireState([0,1,2].includes(s.hull),'Invalid Armada hull');ensureShield(s);}
      s.input=null;
      if(g.stage==='battle'&&members.has(id))s.relief=true;
     }

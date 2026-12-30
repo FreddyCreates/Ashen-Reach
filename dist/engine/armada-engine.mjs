@@ -1,4 +1,5 @@
 import {basis,clamp,wrap,distance3,integrateFlight,segmentHit} from '../flight-dynamics.mjs';
+import {advanceShield,shieldOverflow} from '../armada-shields.mjs';
 import {ARMADA_BOLT} from '../armada-fire-control.mjs';
 export function capitalPair(sector){
  return [0,1].map(team=>({id:'capital-'+sector+'-'+team,sector,team,x:team?700:260,y:sector*540+(team?485:55),z:-42,hp:1800,maxHp:1800,radius:55,cool:0}));
@@ -35,8 +36,9 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
  const offset=[270,140,400][Math.min(2,Math.floor((120-m.time)/40))];
  m.relays.forEach((r,i)=>r.y=offset+540*i);
  for(const s of m.ships){
-  if(s.respawn>0){s.respawn-=dt;if(s.respawn<=0)spawn(s);continue}
+  if(s.respawn>0){s.respawn-=dt;if(s.respawn<=0)spawn(s,true);continue}
   if(s.hp<=0)continue;
+  advanceShield(s,dt);
   const h=hulls[s.hull],sector=sectorOf(s),relay=m.relays[sector];
   const input=(s.bot||s.relief)?pilotIntent(s,relay,lanes[sector],capLanes[sector],m.time,h,m.orders[s.team]):s.input||{};
   integrateFlight(s,input,h,dt,m.relays.length*540);
@@ -56,7 +58,8 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
    if(t!==null&&t<best){best=t;hit=q}
   }
   if(hit){
-   hit.hp=Math.max(0,hit.hp-b.damage);
+   const damage=typeof hit.id==='number'?shieldOverflow(hit,b.damage):b.damage;
+   hit.hp=Math.max(0,hit.hp-damage);
    if(b.owner!=null){const vessel=m.ships[b.owner];if(vessel)vessel.weaponHits=(vessel.weaponHits??0)+1;}
    if(hit.hp===0){
     if(typeof hit.id==='number')hit.respawn=4;

@@ -1,3 +1,4 @@
+import {resetShield} from '../armada-shields.mjs';
 import {resetFlight} from '../flight-dynamics.mjs';
 import {capitalPair,tickArmada} from './armada-engine.mjs';
 export const hulls = [
@@ -6,7 +7,7 @@ export const hulls = [
   { name: 'Vesper', speed: 145, hp: 105, damage: 19 }
 ];
 const callsigns = ['Astra', 'Cinder', 'Ibis', 'Wraith', 'Echo', 'Sable'];
-export function spawn(s) {
+export function spawn(s,armada=false) {
   s.hull = s.nextHull ?? s.hull;
   delete s.nextHull;
   const slot=s.homeSlot ?? s.id%6, home=s.homeSector ?? Math.floor(s.id/6);
@@ -20,6 +21,7 @@ export function spawn(s) {
   s.input = null;
   s.spirit = 0;
   resetFlight(s);
+  if(armada)resetShield(s);
 }
 export const capacity = 2000;
 export function frontPlan(sectorSize=6,front='1') {
@@ -43,7 +45,7 @@ export function expand(game) {
       bot: true,
       kills: 0,weaponShots:0,weaponHits:0
     };
-    spawn(s);
+    spawn(s,game.mode==='armada');
     game.ships.push(s);
   }
 }

@@ -88,6 +88,7 @@ try{
  for(const browser of [host,guest]){
   await browser.wait(()=>browser.evaluate("document.querySelector('#ready-room').hidden&&document.querySelector('#status').textContent.includes('Lantern fleet')&&document.querySelector('#status').textContent.includes('ALT')&&document.querySelector('#sector').textContent.includes('2 human pilots / 96 combatants')"));
   assert.ok(await browser.evaluate("document.querySelector('.viewport').getBoundingClientRect().height>=innerHeight*.95"));
+  assert.ok(await browser.evaluate("(()=>{const g=document.querySelector('#shield-gauge');return g.getBoundingClientRect().width>0&&[30,42,50].includes(g.max)&&g.value>=0&&g.value<=g.max&&document.querySelector('#shield-status').textContent.includes('Shield ')})()"),'Both seats receive live shield telemetry');
  }
  await guest.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'w',code:'KeyW'});
  await guest.wait(()=>guest.evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));
@@ -99,7 +100,7 @@ try{
  await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
  await guest.wait(()=>guest.evaluate("Number(document.querySelector('#fire-shots').textContent)>"+initialShots));
  await guest.evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
- console.log('Hosted allied pilot used flight controls and discharged a server-owned projectile.');
+ console.log('Hosted allied pilot fired a server-owned projectile. Shield HUD: '+await guest.evaluate("document.querySelector('#shield-status').textContent"));
 
  await guest.evaluate("document.querySelector('#pause-menu').click();document.querySelector('#leave').click()");
  await host.wait(()=>host.evaluate("document.querySelector('#sector').textContent.includes('1 human pilots')"));

@@ -1,6 +1,7 @@
 import {sortieSelection,campaignResultText} from './campaign-sortie.mjs';
 import {bindStick,combineAxis} from './touch-flight.mjs';
 import {roomCode,inviteUrl} from './fleet-invite.mjs';
+import {shieldProfile} from './armada-shields.mjs';
 import {fireContact} from './armada-fire-control.mjs';
 import {localArmada} from './local-armada.mjs';
 const $ = (id) => document.getElementById(id),
@@ -61,10 +62,16 @@ function updateFireControl(g,me,cycle=false){
   const cooldown=Math.max(0,me.cool??0);
   $('fire-ready').textContent=cooldown>0?'RECHARGING '+cooldown.toFixed(1)+' s':'WEAPON READY';
   $('fire-ready').dataset.ready=String(cooldown===0);
+  const profile=shieldProfile(me),shield=Math.max(0,me.shield??0),delay=Math.max(0,me.shieldDelay??0);
+  const gauge=$('shield-gauge');
+  gauge.max=profile.capacity;gauge.value=shield;
+  const shieldState=shield>=profile.capacity?'FULL':delay>0?(shield===0?'DOWN · ':'HOLD · ')+delay.toFixed(1)+'s':'RECHARGING';
+  $('shield-status').textContent='Shield '+Math.ceil(shield)+'/'+profile.capacity+' · '+shieldState;
+  $('shield-status').dataset.state=shield===0?'down':shield===profile.capacity?'full':delay>0?'hold':'charging';
   const c=lockedContact;
   $('target-next').disabled=!c;
   $('fire-target').textContent=c?(c.target.name??factions[c.target.team]+' capital'):'No hostile contact';
-  $('fire-range').textContent=c?Math.round(c.range)+' m · Hull '+Math.ceil(c.target.hp):'Current sensor envelope';
+  $('fire-range').textContent=c?Math.round(c.range)+' m · Hull '+Math.ceil(c.target.hp)+(typeof c.target.id==='number'?' · Shield '+Math.ceil(c.target.shield??0):''):'Current sensor envelope';
   const guidance=$('fire-guidance');
   if(c){
     const deg=r=>Math.round(Math.abs(r)*180/Math.PI);

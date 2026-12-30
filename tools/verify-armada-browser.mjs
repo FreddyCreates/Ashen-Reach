@@ -37,6 +37,7 @@ try {
   // Actual flight HUD, keyboard/physical touch target selection and live
   // weapon emission. No calls to a damage or score setter.
   await wait(()=>evaluate("!document.querySelector('#fire-control').hidden&&!document.querySelector('#bore-marker').hidden&&document.querySelector('#fire-target').textContent!=='No hostile contact'"));
+  assert.ok(await evaluate("(()=>{const g=document.querySelector('#shield-gauge');return g.getBoundingClientRect().width>0&&[30,42,50].includes(g.max)&&g.value>=0&&g.value<=g.max&&document.querySelector('#shield-status').textContent.includes('Shield ')})()"),'Shield HUD visible on '+label);
   const target=await evaluate("document.querySelector('#fire-target').textContent");
   const targetButton=await evaluate("(()=>{const b=document.querySelector('#target-next'),r=b.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return {x,y,w:r.width,h:r.height,hit:b.contains(document.elementFromPoint(x,y))}})()");
   assert.ok(targetButton.hit&&targetButton.w>=44&&targetButton.h>=44,'Target control reachable on '+label);
@@ -58,7 +59,7 @@ try {
   }else await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:' '}))");
   await wait(()=>evaluate("Number(document.querySelector('#fire-shots').textContent)>"+initialShots));
   if(!mobile)await evaluate("window.dispatchEvent(new KeyboardEvent('keyup',{key:' '}))");
-  console.log('Fire control '+label+': '+await evaluate("document.querySelector('#fire-target').textContent+' · '+document.querySelector('#fire-guidance').textContent+' · shots '+document.querySelector('#fire-shots').textContent+' · hits '+document.querySelector('#fire-hits').textContent"));
+  console.log('Fire control '+label+': '+await evaluate("document.querySelector('#fire-target').textContent+' · '+document.querySelector('#fire-guidance').textContent+' · shots '+document.querySelector('#fire-shots').textContent+' · hits '+document.querySelector('#fire-hits').textContent+' · '+document.querySelector('#shield-status').textContent"));
 
   if(mobile){const p=await evaluate("(()=>{const r=document.querySelector('#move-stick').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x,y:p.y-35}]});await wait(()=>evaluate("Number(document.querySelector('#status').textContent.match(/SPD (\\d+)/)?.[1])>3"));await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{key:'r'}))");

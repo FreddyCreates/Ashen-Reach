@@ -209,6 +209,10 @@ body.in-battle #notice{position:fixed;z-index:9;bottom:38px;left:20%;right:20%;t
 #target-next{pointer-events:auto;touch-action:manipulation;min-height:44px;margin:0;padding:6px 9px;font-size:12px}
 #target-next kbd{font:inherit;color:#a1b9c0}
 #fire-guidance{color:#d4e8e9;margin:3px 0;white-space:normal}
+.shield-line{display:flex;align-items:center;justify-content:space-between;gap:5px;font-variant-numeric:tabular-nums;color:#a2eaff;margin:2px 0 4px}
+#shield-status{white-space:nowrap;font-size:10px}
+#shield-status[data-state="down"]{color:#ffac88}
+#shield-gauge{width:31%;height:6px;flex-shrink:1;accent-color:#69dff5}
 .fire-stats{display:flex;justify-content:space-between;gap:4px;border-top:1px solid #8ba9b633;padding-top:4px;font-variant-numeric:tabular-nums}
 #fire-ready[data-ready="true"]{color:#a8f5cf}
 #fire-ready[data-ready="false"]{color:#f2c086}

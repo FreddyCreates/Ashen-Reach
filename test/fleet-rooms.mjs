@@ -317,11 +317,12 @@ test('room fire telemetry is emitted by the simulation and visible consistently 
   const initial=await post('start',owner);
   const vessel=r=>r.game.ships.find(s=>s.id===owner.id);
   assert.equal(vessel(initial).weaponShots,0);
+  assert.equal(vessel(initial).shield,30);assert.equal(vessel(initial).shieldDelay,0);
   let fired;
   // Untrusted telemetry/aim fields are ignored: only the existing fire input
   // can discharge the weapon when its server-owned cooldown permits.
   for(let i=0;i<30;i++){
-    const r=await post('input',owner,{fire:'1',weaponShots:'999',weaponHits:'999',target:String(guest.id)});
+    const r=await post('input',owner,{fire:'1',weaponShots:'999',weaponHits:'999',shield:'999',shieldDelay:'-99',shieldHitsTaken:'999',target:String(guest.id)});
     if(vessel(r).weaponShots>0){fired=r;break;}
     await new Promise(resolve=>setTimeout(resolve,50));
   }
@@ -332,4 +333,5 @@ test('room fire telemetry is emitted by the simulation and visible consistently 
   const view=await post('input',guest);
   assert.equal(vessel(view).weaponShots,1);
   assert.equal(vessel(view).weaponHits,0);
+  assert.equal(vessel(view).shield,30);assert.equal(vessel(view).shieldDelay,0);assert.equal(vessel(view).shieldHitsTaken,0);
 });

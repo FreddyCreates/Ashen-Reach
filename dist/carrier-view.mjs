@@ -80,7 +80,7 @@ export function carrierView(canvas) {
   const hitMaterial=new T.SpriteMaterial({map:glow,color:0xffaa45,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false});
   const impacts=Array.from({length:32},()=>{const sprite=new T.Sprite(hitMaterial.clone());sprite.visible=false;scene.add(sprite);return {sprite,born:-Infinity};});
   let effectIndex=0;
-  const hit=(position,now,killed)=>{const e=impacts[effectIndex++%impacts.length];e.born=now;e.size=killed?40:15;e.sprite.position.copy(position);e.sprite.visible=true;};
+  const hit=(position,now,killed,shield=false)=>{const e=impacts[effectIndex++%impacts.length];e.born=now;e.size=killed?40:shield?23:15;e.sprite.material.color.setHex(shield?0x67deff:0xffaa45);e.sprite.position.copy(position);e.sprite.visible=true;};
   const cameraTarget=new T.Vector3(), cameraGoal=new T.Vector3(),fw=new T.Vector3(),up=new T.Vector3(),right=new T.Vector3(),rotation=new T.Matrix4();
   const mapped=(a,sign,out)=>out.set(sign*a[1],a[2],-sign*a[0]);
   let cameraReady=false, lastTime=Infinity;
@@ -94,7 +94,7 @@ export function carrierView(canvas) {
   return function draw(g,me,now,contact) {
     const k=1-Math.exp(-Math.min(200,now-previous)/62);
     previous=now;
-    if(g.time>lastTime+1){for(const obj of [...ships.values(),...capitals])delete obj.userData.hp;for(const e of impacts)e.born=-Infinity;cameraReady=false;}
+    if(g.time>lastTime+1){for(const obj of [...ships.values(),...capitals]){delete obj.userData.hp;delete obj.userData.shieldHitsTaken;}for(const e of impacts)e.born=-Infinity;cameraReady=false;}
     lastTime=g.time;ocean.uniforms.time.value=120-g.time;
     const sign=me.team ? -1 : 1;
     const origin=540*g.sector;
@@ -129,6 +129,8 @@ export function carrierView(canvas) {
       }
       const snap=!obj.visible || !obj.userData.ready || lastSector!==g.sector;
       if(!snap && Number.isFinite(obj.userData.hp)&&s.hp<obj.userData.hp)hit(obj.position,now,s.hp===0);
+      else if(!snap&&g.mode==='armada'&&Number.isFinite(obj.userData.shieldHitsTaken)&&s.shieldHitsTaken>obj.userData.shieldHitsTaken)hit(obj.position,now,false,true);
+      obj.userData.shieldHitsTaken=s.shieldHitsTaken;
       obj.userData.hp=s.hp;
       obj.visible=s.hp>0;
       obj.userData.ready=true;

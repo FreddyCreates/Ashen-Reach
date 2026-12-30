@@ -107,3 +107,24 @@ authority. `tools/verify-armada-browser.mjs` uses keyboard and actual emulated
 touch targeting/fire in desktop, landscape and portrait; the two-client
 hosted check also verifies a real shot after normal hangar entry. This is
 fictional manual flight feedback, not real-device, WAN or VR certification.
+
+### Armada spacecraft protection
+
+Peregrine (30 charge, 4 s quiet time, 10 charge/s), Bastion (50, 5 s,
+9/s), and Vesper (42, 3 s, 12/s) now have separate rechargeable shields.
+The same swept impact that credits a hit first consumes shield and then
+applies residual damage to hull. Every hostile hit interrupts recharge;
+spirits still repair hull only. Fighter shields refill on respawn/refit
+and rematch. Capital durability and Classic combat are unchanged.
+Live room checkpoints preserve shield charge, recharge delay and absorption
+counter; older Armada saves migrate to empty shields and a normal recharge
+delay, rather than granting mid-battle protection. The cockpit exposes
+charge, delay and recharge, shows shield separately on hostile fighter
+contacts, and flashes blue for confirmed shield-only contact in 3D.
+Server inputs cannot assign any of these values. The balance is provisional
+until human playtests; no physical-device or WAN capacity claim.
+
+Run `node --test test/armada-shields.mjs test/armada-fire-control.mjs test/fleet-checkpoints.mjs test/fleet-rooms.mjs`,
+then both Armada browser smoke scripts and the release smoke. The test
+suite checks actual shield-only and overflow impacts, delay boundaries,
+recovery/refit, persistence, solo/hosted rules and ignored client telemetry.
