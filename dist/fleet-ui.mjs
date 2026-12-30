@@ -116,18 +116,23 @@ function fail(error) {
   $('notice').textContent = error.message;
   if(!$('lobby').hidden)$('join-feedback').textContent=error.message;
 }
+function serverUnavailable(){
+  $('online-availability').textContent='Online unavailable on this host · solo remains playable';$('quick').disabled=true;
+  $('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';
+}
 async function browse() {
-  const res = await fetch('api/fleet', { cache: 'no-store' });
+  const res = await fetch('api/fleet', { cache: 'no-store',signal:AbortSignal.timeout(5000) });
   if (!res.ok || !res.headers.get('content-type')?.includes('application/json'))
     throw Error(
       'Fleet battles require the Ashen Reach Node server. See INSTALL.md in the download.'
     );
   const rooms = await res.json();
+  $('online-availability').textContent='Online server reachable';$('quick').disabled=false;
   $('rooms').replaceChildren();
   for (const r of rooms) {
     const btn = document.createElement('button');
     btn.textContent =
-      'Join ' + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage + (r.theater==null?' · practice':' · '+theaterNames[r.theater]+' orbit') + (r.combatants?' · '+r.combatants+' ships / '+r.sectors+' sectors':'');
+      (r.queue==='quick'?'Quick battle ':'Join ') + r.code + ' · ' + r.seats + '/' + r.capacity + ' pilots · ' + r.stage + (r.theater==null?' · practice':' · '+theaterNames[r.theater]+' orbit') + (r.combatants?' · '+r.combatants+' ships / '+r.sectors+' sectors':'');
     btn.disabled = r.seats >= r.capacity;
     btn.onclick = () => join(r.code).catch(fail);
     $('rooms').append(btn);
@@ -157,25 +162,26 @@ function selectFlightMode(){
 }
 $('theater').onchange=refreshCampaign;
 $('flight-mode').onchange=selectFlightMode;
-async function join(code) {
+async function join(code,quick=false) {
   if (busy || seat) return;
   busy = true;
   $('notice').textContent='';$('join-feedback').textContent='';
   try {
     seat = await api(
-      code ? 'join' : 'create',
+      quick?'quick':code?'join':'create',
       {
         room: code || '',
         name: $('name').value,
         hull: $('hull').selectedIndex,
         fleetSize: $('fleet-size').value, front:$('front-size').value, deploySector:$('deploy-sector').value, faction:$('faction').value, mode:$('flight-mode').value,theater:$('theater').value
       },
-      null
+      null,AbortSignal.timeout(10000)
     );
-    sessionStorage.setItem('fleet-seat', JSON.stringify(seat));
+    try{sessionStorage.setItem('fleet-seat', JSON.stringify(seat));}catch{}
     activate();
   } finally {
     busy = false;
+    if(seat)poll();
   }
 }
 function activate() {
@@ -208,13 +214,13 @@ function reset() {
   game = null;
   keys.clear();
   pressedSincePoll.clear();
-  sessionStorage.removeItem('fleet-seat');
+  try{sessionStorage.removeItem('fleet-seat');}catch{}
   $('match').hidden = true;
   $('lobby').hidden = false;
   $('join-feedback').textContent='';
   $('connection').textContent = 'Fleet command';
   refreshCampaign();
-  browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
+  browse().catch(serverUnavailable);
 }
 async function poll() {
   if (busy || !seat || leaving) return;
@@ -313,6 +319,17 @@ function render() {
     $('ready-pilots').textContent=human?'Pilots: '+human[0]+' Lantern / '+human[1]+' Ember · '+g.combatants+' ships (AI fills vacancies)':g.pilots+' human pilots · '+g.combatants+' ships';
     $('ready-status').textContent=g.stage==='finished'?(g.score[0]===g.score[1]?'Draw':factions[Number(g.score[1]>g.score[0])]+' fleet wins'):(host===seat.id?'You command the launch. Invite friends or launch now.':'Waiting for the host to launch.');
   }
+  const finished=g.stage==='finished';
+  $('battle-debrief').hidden=!finished||g.mode!=='armada';
+  $('next-match').hidden=!finished||g.queue!=='quick'||!!localSession;
+  $('ready-share').hidden=!!localSession||finished;
+  if(finished&&g.mode==='armada'){
+    $('end-score').textContent='Lantern '+g.score[0].toFixed(2)+' — '+g.score[1].toFixed(2)+' Ember';
+    $('end-kills').textContent=String(me.kills??0);$('end-deaths').textContent=String(me.deaths??0);
+    $('end-accuracy').textContent=me.weaponShots?Math.round(100*(me.weaponHits??0)/me.weaponShots)+'%':'—';
+    $('end-relay').textContent=(me.relaySeconds??0).toFixed(1)+' s';
+    $('end-result').textContent=campaignResultText(g)+' · History: '+g.history;
+  }
   $('start').hidden = live || host !== seat.id;
   $('start').textContent = g.stage === 'finished' ? 'Rematch' : 'Launch battle';
   if(!live)releaseTouch();
@@ -355,7 +372,7 @@ function render() {
     .join('   /   ');
   $('sector').textContent = 'Sector ' + (g.sector+1) + '/' + g.sectors +
     ' · ' + g.pilots + ' human pilots / '+g.combatants+' combatants'+(g.reliefPilots?' · '+g.reliefPilots+' in AI relief':'')+' · ' + (g.control < 0 ? 'Relay open' :
-    factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's') + renderFront(g,me);
+    factions[g.control] + ' support in ' + Math.max(0,3-g.relay.charge).toFixed(1) + 's') + (g.mode==='armada'&&g.relay.occupants?' · Relay '+(g.relay.occupants.every(n=>n>0)?'contested':g.control===me.team?'secured':g.control<0?'clear':'hostile')+' '+g.relay.occupants[0]+' L / '+g.relay.occupants[1]+' E · '+Math.round(Math.hypot(g.relay.x-me.x,g.relay.y-me.y,me.z??0))+' m':'') + renderFront(g,me);
   ctx.save();
   if (flight) {
     ctx.translate(480,270);
@@ -462,9 +479,10 @@ function joinByCode(){
 }
 $('join-form').onsubmit=e=>{e.preventDefault();joinByCode();};
 $('create').onclick = () => join().catch(fail);
-$('refresh').onclick = () => browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
+$('quick').onclick=()=>join(undefined,true).catch(fail);
+$('refresh').onclick = () => browse().catch(serverUnavailable);
 $('start').onclick = () => api('start').catch(fail);
-async function leaveRoom(returnWorld=false){
+async function leaveRoom(returnWorld=false,nextQuick=false){
   if(leaving)return;
   if(!seat){
     if(busy){fail(Error('Wait for the room request to finish.'));return;}
@@ -475,14 +493,18 @@ async function leaveRoom(returnWorld=false){
   releaseTouch();
   const currentSeat=seat;
   try{
+    // Stop accepting inputs and let an in-flight poll settle before transferring seats.
+    while(busy)await new Promise(resolve=>setTimeout(resolve,25));
     try{await api('leave',{},currentSeat,localSession?undefined:AbortSignal.timeout(5000));}
     catch(error){if(!/^(Seat expired|Room closed)$/.test(error.message))throw error;}
     if(seat===currentSeat)reset();
     if(returnWorld)location.assign('./');
+    if(nextQuick)await join(undefined,true);
   }catch(error){fail(error);}
   finally{leaving=false;}
 }
 $('leave').onclick = $('ready-leave').onclick = () => leaveRoom();
+$('next-match').onclick=()=>leaveRoom(false,true);
 for(const link of document.querySelectorAll('[data-return-world]'))link.onclick=e=>{e.preventDefault();leaveRoom(true);};
 async function copyInvite(){
   if(!seat||localSession)return;
@@ -545,7 +567,7 @@ if (seat && (inviteQuery===null || invite === seat.code)) activate();
 else {
   seat = null;
   refreshCampaign();
-  browse().catch(()=>{$('rooms').textContent='Online rooms unavailable here. Solo Armada is playable.';});
+  browse().catch(serverUnavailable);
   if (invite) {
     $('create').textContent = 'Join invited battle';
     $('room-code').value=invite;

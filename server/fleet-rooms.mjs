@@ -140,8 +140,8 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
         200,
         [...rooms].map(([code, r]) => ({
           code,
-          seats: r.members.size, capacity,
-          stage: r.game.stage, combatants:r.game.ships.length, sectors:r.game.relays.length,theater:r.theater??null
+          seats: r.members.size, capacity:r.queue==='quick'?r.game.ships.length:capacity,
+          stage: r.game.stage, queue:r.queue??'custom', mode:r.game.mode, combatants:r.game.ships.length, sectors:r.game.relays.length,theater:r.theater??null
         }))
       );
     if (req.method !== 'POST') return reply(405, { error: 'POST required' });
@@ -152,14 +152,16 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       )
     )
       return reply(403, { error: 'Origin mismatch' });
-    const q = url.searchParams,
-      action = q.get('action');
-    const faction=q.get('faction')||'';
+    const q = url.searchParams;
+    let action=q.get('action');
+    const quick=action==='quick';
+    let quickLaunch=false;
+    const faction=quick?'':q.get('faction')||'';
     if((action==='create'||action==='join')&&!['','lantern','ember'].includes(faction))return reply(400,{error:'Choose Automatic, Lantern or Ember'});
-    const team=faction===''?null:Number(faction==='ember');
-    const deploy=q.get('deploySector');
+    let team=faction===''?null:Number(faction==='ember');
+    const deploy=quick?null:q.get('deploySector');
     const preferred=deploy==null||deploy===''?null:Number(deploy)-1;
-    const selectedTheater=q.get('theater');
+    const selectedTheater=quick?null:q.get('theater');
     const theater=selectedTheater==null||selectedTheater===''?null:Number(selectedTheater);
     if((action==='create'||action==='join')&&preferred!==null&&(!Number.isInteger(preferred)||preferred<0))return reply(400,{error:'Choose a valid entry sector'});
     if(action==='create'&&theater!==null&&(!Number.isInteger(theater)||theater<0||theater>=4))return reply(400,{error:'Choose a valid campaign theater'});
@@ -167,34 +169,48 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       if(q.get('mode')!=='armada')return reply(400,{error:'Campaign theaters require 3D Armada'});
       if(!ledger||!reserve||!settleBattle)return reply(503,{error:'Shared campaign unavailable. Choose Practice.'});
     }
-    let code = q.get('room'),
-      r = rooms.get(code);
+    let code = q.get('room'),r = rooms.get(code);
+    const now=clock();
+    // Public Quick Play is its own 24-vessel practice pool. Never autojoin
+    // a custom/friend/strategic room, resize a live front or start another host's lobby.
+    if(quick){
+      const options=[...rooms].filter(([,room])=>room.queue==='quick'&&room.members.size>0&&!room.storageError&&room.game.stage==='battle'&&room.game.time>25&&Math.max(...room.game.score)<24&&room.game.ships.some(s=>s.bot&&s.hp>0));
+      options.sort((a,b)=>b[1].members.size-a[1].members.size||b[1].game.time-a[1].game.time||a[0].localeCompare(b[0]));
+      const candidate=options[0];
+      if(candidate){[code,r]=candidate;action='join';}
+      else{action='create';quickLaunch=true;}
+    }
     if (action === 'create') {
       if (rooms.size >= 64) return reply(429, { error: 'Host at capacity' });
       do {
         code = randomBytes(3).toString('hex');
       } while (rooms.has(code));
-      const density=Number(q.get('fleetSize')), front=q.get('front')||'1';
+      const density=quick?24:Number(q.get('fleetSize')), front=quick?'1':q.get('front')||'1';
       const plan=frontPlan(density,front);
       if(preferred!==null&&preferred>=Math.ceil(plan.combatants/plan.density))return reply(400,{error:'Entry sector is outside this front'});
       if(allocated()+plan.combatants>budget)return reply(503,{error:'Host combatant budget reached. Choose a smaller front or try later.'});
-      const game = match(density,q.get('mode'),front);
+      const game = match(density,quick?'armada':q.get('mode'),front);
       if(game.mode==='armada'&&theater!==null)deployStrategicReserve(game,reserve?.(theater));
-      r = { game,theater, roundId:randomUUID(), tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
+      r = { game,theater,queue:quick?'quick':'custom', roundId:randomUUID(), tokens: new Map(), members: new Map(), names: game.ships.map((s) => s.name) };
       rooms.set(code, r);
     }
     if (!r) return reply(404, { error: 'Room closed' });
-    const now=clock();
     const unavailable=()=>reply(503,{error:'Room checkpoint unavailable; retry shortly'});
     if(r.storageError)return unavailable();
     if(updatePresence(r,now)&&!checkpoint(r,code,now))return unavailable();
     const g = r.game;
     if (action === 'create' || action === 'join') {
       if(preferred!==null&&preferred>=g.relays.length)return reply(400,{error:'Entry sector is outside this front'});
-      if (preferred===null&&r.members.size === g.ships.length && r.members.size < capacity) {
+      if (r.queue!=='quick'&&preferred===null&&r.members.size === g.ships.length && r.members.size < capacity) {
         if(allocated()+Math.min(g.sectorSize,capacity-g.ships.length)>budget)return reply(503,{error:'Host combatant budget reached. Try another room.'});
         expand(g);
         r.names.push(...g.ships.slice(r.names.length).map(ship => ship.name));
+      }
+      if(quick){
+        const count=[0,0];
+        for(const id of r.members.keys())count[g.ships[id].team]++;
+        const balanced=count[0]<=count[1]?0:1;
+        team=g.ships.some(s=>s.bot&&s.hp>0&&s.team===balanced)?balanced:1-balanced;
       }
       const eligible=s=>s.bot&&(team===null||s.team===team)&&(preferred===null||sectorOf(s)===preferred);
       const s = g.ships.find(s=>eligible(s)&&s.hp>0)||g.ships.find(eligible);
@@ -212,6 +228,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       s.name = (q.get('name') || 'Captain').trim().slice(0, 20) || 'Captain';
       s.nextHull = Math.max(0, Math.min(2, Number(q.get('hull')) | 0));
       if (g.stage === 'lobby') spawn(s,g.mode==='armada');
+      if(quickLaunch){g.stage='battle';r.lastTick=now;}
       r.views = null;
       if(!checkpoint(r,code,now))return unavailable();
       return reply(200, { code, token, id: s.id });
@@ -259,7 +276,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
       for (const s of ships) {
         spawn(s,g.mode==='armada');
         delete s.relief;
-        s.kills = 0;s.weaponShots=0;s.weaponHits=0;
+        s.kills = 0;s.weaponShots=0;s.weaponHits=0;s.deaths=0;s.relaySeconds=0;
       }
       updatePresence(r,now);
       if(!checkpoint(r,code,now))return unavailable();
@@ -295,7 +312,7 @@ export function fleetService({historyDir,checkpointDir,clock=Date.now,combatantB
     return reply(200, { host, commanders:commanders(r), game: {
       stage: g.stage, time: g.time, score: g.score, relay, control: relay.control,theater:r.theater??null,
       mode:g.mode,tickId:g.tickId,orders:g.orders,history:ledger?(r.saved?'saved':r.saveError?'error':'enabled'):'disabled',capitals:g.capitals.slice(sector*2,sector*2+2),
-      campaign:r.theater==null?'practice':'strategic',
+      campaign:r.theater==null?'practice':'strategic',queue:r.queue??'custom',
       sector, sectors: g.relays.length, pilots: r.members.size, factionPilots, reliefPilots: [...r.members.keys()].filter(id=>g.ships[id].relief).length, fleetSize: g.sectorSize, combatants: g.ships.length,
       front:r.views.front,
       ships: [...ships, pilot].sort((a,b) => a.id - b.id),

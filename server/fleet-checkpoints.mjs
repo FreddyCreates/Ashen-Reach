@@ -22,7 +22,7 @@ export function roomCheckpoints(dir){
  return {
   save(code,room){
    const payload=JSON.stringify({
-    schema:1,code,roundId:room.roundId,theater:room.theater??null,game:room.game,names:room.names,
+    schema:1,code,roundId:room.roundId,theater:room.theater??null,queue:room.queue??'custom',game:room.game,names:room.names,
     members:[...room.members],receipt:room.receipt??null
    });
    const bytes=JSON.stringify({checksum:tokenDigest(payload),payload});
@@ -54,8 +54,10 @@ export function roomCheckpoints(dir){
     const data=JSON.parse(payload),g=data.game;
     requireState(data.schema===1&&data.code===code&&roundName.test(data.roundId),'Invalid room checkpoint identity');
     requireState(data.theater==null||(Number.isInteger(data.theater)&&data.theater>=0&&data.theater<4),'Invalid room theater');
+    requireState(data.queue==null||['quick','custom'].includes(data.queue),'Invalid room queue');
     requireState(g&&['lobby','battle','finished'].includes(g.stage)&&['classic','armada'].includes(g.mode)&&[6,12,24].includes(g.sectorSize),'Invalid checkpoint game');
     requireState(Array.isArray(g.ships)&&g.ships.length>=6&&g.ships.length<=2000&&Array.isArray(g.relays)&&g.relays.length===Math.ceil(g.ships.length/g.sectorSize)&&Array.isArray(g.capitals)&&Array.isArray(g.shots)&&Array.isArray(g.score)&&g.score.length===2&&Array.isArray(g.orders)&&g.orders.length===2&&Number.isFinite(g.time),'Invalid checkpoint fleet');
+    requireState(data.queue!=='quick'||(g.mode==='armada'&&data.theater==null&&g.sectorSize===24&&g.ships.length===24),'Invalid quick room');
     requireState(Array.isArray(data.names)&&data.names.length===g.ships.length&&Array.isArray(data.members)&&data.members.length<=g.ships.length,'Invalid checkpoint roster');
     const members=new Map(),tokens=new Map();
     for(const [id,p] of data.members){
@@ -71,7 +73,7 @@ export function roomCheckpoints(dir){
     // JSON loses the shared classic-mode relay object identity.
     g.relay=g.relays[0];
     requireState(!data.receipt||(g.stage==='finished'&&data.receipt.id===data.roundId&&data.receipt.room===code),'Invalid checkpoint receipt');
-    return [code,{game:g,roundId:data.roundId,theater:data.theater??null,names:data.names,members,tokens,receipt:data.receipt}];
+    return [code,{game:g,roundId:data.roundId,theater:data.theater??null,queue:data.queue??'custom',names:data.names,members,tokens,receipt:data.receipt}];
    });
   }
  };

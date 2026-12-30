@@ -124,6 +124,20 @@ body.in-battle #roster {font-size:12px;max-height:48px;overflow:auto}
 
 #flight-controls {display:flex;flex-wrap:wrap;gap:2px}#flight-controls button{touch-action:none;user-select:none;font-size:12px;min-height:44px;flex:1}#capital-status{font-size:12px;color:#e4bb86;margin:3px 0}@media (orientation:landscape) and (max-height:560px){#flight-controls{position:fixed;right:0;top:36px;width:min(22vw,150px);z-index:3}#flight-controls button{padding:4px;min-width:38px;background:#132937bb}}
 
+#quick-card{display:flex;align-items:center;justify-content:space-between;gap:15px;max-width:660px;padding:16px;margin:6px 0 16px;background:linear-gradient(120deg,#152a35e8,#101822ed);border:1px solid #bfa77c80;border-radius:8px}
+#quick-card strong{color:#f1d6a3;font-size:20px}
+#quick-card p{font-size:13px;margin:4px 0;color:#d1e0e3}
+#online-availability{display:block;font-size:12px}
+#quick,#next-match{background:#efc181;color:#13202a;font-weight:750;white-space:nowrap}
+#quick:disabled{opacity:.45;cursor:default}
+#custom-settings summary{cursor:pointer;font-weight:650;color:#e5c18c;margin:8px 0 12px;min-height:44px;align-content:center}
+#battle-debrief{margin:8px 0;border-top:1px solid #809bb252;padding-top:7px}
+#end-score{font-size:18px;color:#e4c38d;font-weight:700;font-variant-numeric:tabular-nums}
+.round-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:6px 0}
+.round-stats div{background:#102532;border-radius:5px;padding:6px 5px;text-align:center}
+.round-stats small{display:block;font-size:10px;line-height:1.2}
+.round-stats b{font-size:19px;color:#efffff}
+#battle-debrief>small{display:block;font-size:11px;margin:4px 0}
 #solo{background:#e5b775;color:#111820;font-weight:700}
 
 /* Full-viewport game, independent dual-touch controls, no scrolling or long-press selection. */
@@ -198,6 +212,9 @@ body.in-battle #notice{position:fixed;z-index:9;bottom:38px;left:20%;right:20%;t
 }
 
 
+#ready-room{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}
+@media(max-width:500px){#quick-card{align-items:stretch;flex-direction:column}#quick-card button{margin:0}#end-score{font-size:16px}}
+@media(max-height:430px) and (orientation:landscape){#ready-room:has(#battle-debrief:not([hidden])){top:50%;width:min(90vw,580px);padding:7px 12px}#battle-debrief{padding-top:4px;margin:4px 0}.round-stats{margin:4px 0}.round-stats div{padding:4px}.round-stats b{font-size:16px}#end-score{font-size:16px}#battle-debrief>small{font-size:10px}}
 /* Physical flight feedback: read-only projected markers and a reachable target
    selector. Keep the central view and dual touch sticks unobstructed. */
 #fire-control{position:absolute;z-index:4;top:calc(env(safe-area-inset-top) + 116px);left:50%;transform:translateX(-50%);width:min(76vw,350px);padding:7px 10px;background:#06111cdc;border:1px solid #819ea258;border-radius:7px;color:#e6eef0;font:11px/1.25 system-ui;pointer-events:none}

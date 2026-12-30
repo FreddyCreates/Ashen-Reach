@@ -115,6 +115,15 @@ python3 tools/encode-views.py /tmp/reach-bake dist/art
 ## Frontier release
 Open **Bridge** after boarding. **Orbital navigation** integrates a two-body orbit with manoeuvring thrust. **Surface survey** places your ship in a local atmospheric flight region with gravity, drag and beacon scans. **Enter freeport** opens a district with carriers, customs ships, station contracts and refits. **Crew station** assigns Astra to fly a survey or returns control to the player. Crew identity and the latest 48 activity records are saved in this browser profile. These game agents run locally while playing. The campaign has separate navigation, atmospheric and combat modes.
 
+## Quick Play · Armada
+
+Open **Armada · Fleet warfare** from the hangar or bridge, then **Quick Play**.
+On a running Node host, players enter a shared public 24-ship battle with AI
+filling vacancies, automatic faction balance, live shields, objective feedback,
+and a post-match debrief. Next match finds a fresh battle. Use Custom battle
+for invitations, larger fronts, strategic theaters or solo. Static web hosting
+supports solo, but cannot simulate public rooms. See [hosting instructions](INSTALL.md#host-a-relay-war-match).
+
 ## Networked faction warfront
 
 Run `npm run multiplayer` and open http://127.0.0.1:4178/ in two separate browser profiles. In continuous flight on Aurelia select **Warfront → Use Relay Crown wormhole** from the orbital corridor, or request a continuous Relay Crown approach. Both routes require a physical landing before enlisting. Hearth Exchange on Nacre has its own orbital wormhole. These gates keep you in the same planetary world and leave normal flight available. Server-owned characters use separate inventories from offline saves. **Resume saved character** restores the same identity from a fresh tab in the original browser profile (30-day local browser session, not cross-device recovery). W/S move, A/D aim, Space fires, F loots; capture and respawn are available on the action bar. Use loopback for local testing; LAN and public hosting require HTTPS, a persistent STATE_DIR and a single writer. GitHub Pages remains offline-only. This is a bounded networked region, not yet a globally networked flight simulation.

@@ -33,7 +33,7 @@ export function expand(game) {
   if(game.ships.length>=capacity)return;
   const sector = game.relays.length;
   if(game.mode==='armada')game.capitals.push(...capitalPair(sector));
-  game.relays.push({ x: 480, y: 270 + sector * 540, control: -1, charge: 0 });
+  game.relays.push({ x: 480, y: 270 + sector * 540, control: -1, charge: 0, occupants:[0,0] });
   for (let i = 0; i < game.sectorSize && game.ships.length < capacity; i++) {
     const id = game.ships.length;
     const s = {
@@ -43,7 +43,7 @@ export function expand(game) {
       homeSector: sector, homeSlot: i,
       name: sector || i>=6 ? callsigns[i%6] + '-' + sector + '-' + Math.floor(i/6) : callsigns[i],
       bot: true,
-      kills: 0,weaponShots:0,weaponHits:0
+      kills: 0,weaponShots:0,weaponHits:0,deaths:0,relaySeconds:0
     };
     spawn(s,game.mode==='armada');
     game.ships.push(s);

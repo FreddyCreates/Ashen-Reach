@@ -128,3 +128,31 @@ Run `node --test test/armada-shields.mjs test/armada-fire-control.mjs test/fleet
 then both Armada browser smoke scripts and the release smoke. The test
 suite checks actual shield-only and overflow impacts, delay boundaries,
 recovery/refit, persistence, solo/hosted rules and ignored client telemetry.
+
+
+## Public Quick Play, objective feedback and round debrief (issue #39)
+
+From the regular hangar or bridge choose Armada, then Quick Play. The Node
+server allocates a 24-vessel one-sector practice battle, or atomically
+assigns a living vacant AI vessel in an active quick room with more than 25
+seconds and less than 24 leading score. Human factions are balanced where
+living seats permit. Public quick rooms do not expand or match into custom
+or strategic rooms; manual room codes retain explicit faction choice.
+A finished quick round offers Next match as a seat release followed by
+fresh matchmaking. Manual hosts retain rematch control. This is one
+authoritative room host, not global distributed matchmaking.
+
+The local relay's living faction counts, contested/secured status and
+distance come from snapshots. Exclusive occupancy earns that vessel
+relay hold seconds; real hostile destruction increments losses.
+Debrief labels round vessel totals including AI and relief time; it is
+not an account rank or reward ledger. No input can supply these results.
+The regular solo rounds retain the same simulation and debrief.
+
+Run `node --test test/quick-play.mjs` and `node tools/verify-quick-browser.mjs`.
+The Chromium replay traverses the shipped hangar, taps Quick Play in two
+isolated touch-emulated browsers, uses the fire control, waits for an actual
+finished round, compares final scores, and taps Next match.
+Container launch now defaults to persistent online mode with a named
+`/data` volume, budget 288, and `/api/health` and `/play` routes.
+Docker image build and public HTTPS/physical iOS/Android are separate gates.

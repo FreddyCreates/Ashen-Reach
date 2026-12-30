@@ -12,11 +12,7 @@
     </header>
     <section id="lobby">
       <a class="world-link" href="./" data-return-world>← Return to universe</a><h1>Hold the relay.</h1>
-      <p>
-        Solo runs the full combat rules on this device with AI opponents. Online hosting requires a game server. Two fleets. Choose 6, 12 or 24 simulated ships per sector and a battlefront size. AI fills every unoccupied vessel. Fly between sectors to reinforce allies. Hold the orbital beacon uncontested for a
-        fleet average of 30 seconds. Hold a relay for three seconds to call capital fire. When the two-minute clock expires, the leading
-        fleet wins. Join mid-battle to take over an AI ship in flight. The first active pilot on each faction commands that faction's AI wing and authority transfers while they are away. After 750 ms without pilot input, AI takes the helm; reconnect within the 45-second seat lease to resume the same vessel. Your chosen hull launches on respawn or rematch.
-      </p>
+      <p>Fly for Lantern or Ember, fight human and AI pilots, secure orbital relays, and command your wing. Play online or launch solo practice.</p>
       <label>Callsign <input id="name" maxlength="20" value="Captain" /></label
       ><label
         >Ship
@@ -26,6 +22,16 @@
           <option>Vesper · spirit cutter</option>
         </select></label
       >
+      <section id="quick-card" aria-label="Public matchmaking">
+        <div><strong>Quick Play · 3D Armada</strong><p>Join a live public 24-ship practice battle. AI fills vacant seats; automatic faction balance. Starts immediately.</p><small id="online-availability" role="status">Checking game server…</small></div>
+        <button id="quick" disabled>Quick Play</button>
+      </section>
+      <details id="custom-settings" open><summary>Custom battle · friends, solo and campaign</summary>
+      <p>
+        Solo runs the full combat rules on this device with AI opponents. Online hosting requires a game server. Two fleets. Choose 6, 12 or 24 simulated ships per sector and a battlefront size. AI fills every unoccupied vessel. Fly between sectors to reinforce allies. Hold the orbital beacon uncontested for a
+        fleet average of 30 seconds. Hold a relay for three seconds to call capital fire. When the two-minute clock expires, the leading
+        fleet wins. Join mid-battle to take over an AI ship in flight. The first active pilot on each faction commands that faction's AI wing and authority transfers while they are away. After 750 ms without pilot input, AI takes the helm; reconnect within the 45-second seat lease to resume the same vessel. Your chosen hull launches on respawn or rematch.
+      </p>
       <label>Battle density <select id="fleet-size"><option value="6">Skirmish · 6</option><option value="12">Fleet · 12</option><option value="24" selected>Armada · 24</option></select></label>
       <label>Battlefront <select id="front-size"><option value="1">Local engagement · 1 sector</option><option value="4">Task force · 4 sectors</option><option value="12">Campaign front · 12 sectors</option><option value="max">Grand front · 2,000 ships (hosted)</option></select></label>
       <label>Campaign theater <select id="theater"><option value="">Practice battle · no territorial change</option><option value="0">Aurelia orbit</option><option value="1">Nacre orbit</option><option value="2">Veyra orbit</option><option value="3">Orison orbit</option></select></label>
@@ -38,7 +44,7 @@
         ><button id="refresh">Find rooms</button>
       </div>
       <form id="join-form"><label for="room-code">Join friends by room code or invite link</label><div class="join-fields"><input id="room-code" type="text" placeholder="Six-character room code" autocomplete="off" autocapitalize="none" spellcheck="false" required maxlength="2048" /><button id="join-code" type="submit">Join room</button></div><output id="join-feedback" aria-live="polite"></output></form>
-      <div id="rooms"></div><button id="history">Battle history</button><pre id="history-results" style="white-space:pre-wrap"></pre>
+      <div id="rooms"></div><button id="history">Battle history</button><pre id="history-results" style="white-space:pre-wrap"></pre></details>
     </section>
     <section id="match" hidden>
       <div class="bar"><b id="score"></b><span id="clock"></span><button id="pause-menu" aria-expanded="false" aria-label="Open flight menu">☰</button></div>
@@ -85,7 +91,12 @@
           <span id="invite-status" role="status"></span>
         </div>
         <p id="ready-status"></p>
-        <div class="ready-actions"><button id="start" hidden>Launch battle</button><button id="ready-leave">Leave room</button><button id="return-after-battle" data-return-world hidden>Return to universe</button></div>
+        <section id="battle-debrief" aria-label="Battle debrief" hidden>
+          <div id="end-score"></div>
+          <div class="round-stats"><div><small>Eliminations</small><b id="end-kills">0</b></div><div><small>Ship losses</small><b id="end-deaths">0</b></div><div><small>Accuracy</small><b id="end-accuracy">—</b></div><div><small>Relay hold</small><b id="end-relay">0 s</b></div></div>
+          <small id="end-result"></small><small>Vessel totals include any AI flight before takeover or during relief.</small>
+        </section>
+        <div class="ready-actions"><button id="start" hidden>Launch battle</button><button id="next-match" hidden>Next match</button><button id="ready-leave">Leave room</button><button id="return-after-battle" data-return-world hidden>Return to universe</button></div>
       </section>
     </section>
     <output id="notice"></output>

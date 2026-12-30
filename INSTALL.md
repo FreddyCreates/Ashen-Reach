@@ -40,6 +40,7 @@ To run freight, keep mined ore aboard, plot Nacre from **Bridge → Hearth harbo
 
 Extract the release and run `npm start` in the AshenReach folder. Open
 `http://localhost:4178/`, board a ship, and choose **Bridge → Armada · Fleet warfare**. The lobby inherits your selected hull and current founding world. Use Practice or solo with `npm start`; run `npm run multiplayer` with a persistent STATE_DIR for strategic theater battles. A completed strategic result displays confirmation after the server settles it. Return to universe releases the room seat and restores your saved hangar and hull.
+Choose a hull and callsign. Quick Play joins a live public 24-ship practice match with automatic faction balance or launches one immediately with AI. It never joins custom/strategic friend rooms automatically. Pick Custom battle for manual faction, sector, front and campaign settings. Your hull applies immediately for a new match and at respawn or rematch after a live takeover. At round end, the debrief shows shared score, vessel eliminations, losses, accuracy and uncontested relay time. Next match releases your old public seat and enters a new live match.
 Choose your hull, callsign and online faction (Automatic, Lantern or Ember).
 Host a room and share the link or six-character code displayed in the ready room.
 Friends can open the invitation or enter the code in Relay War on the **same
@@ -73,8 +74,26 @@ points wins, or the highest score after two minutes. Clients receive up to
 
 For two devices on a LAN, start with `HOST=0.0.0.0 npm run multiplayer` and visit the
 host computer's LAN address on port 4178 before copying the invitation.
-For hosted play, run one instance of the included Node container with HTTPS
-in front of its HTTP port. It accepts the hosting provider's PORT variable.
+For hosted play, run exactly one instance of the included Node container with HTTPS
+in front of its HTTP port. It defaults to the **persistent multiplayer** entry
+point, binds all interfaces, and uses `/data` for durable state. Mount a
+named persistent volume at that path. The service accepts the hosting
+provider's PORT variable (4178 if unset). Use `/api/health` to verify
+`mode: persistent` and `campaign: true`; `/play` opens the fleet lobby directly.
+It includes the entire main game, not just a multiplayer API. Example:
+
+```sh
+docker build -t ashen-reach .
+docker run --rm -p 4178:4178 -v ashen-state:/data ashen-reach
+```
+
+Container default `FLEET_COMBATANT_BUDGET=288` is a conservative
+aggregate allocation limit, configurable up to 2,000 only after measuring
+a particular service. It is not a certified concurrent-player target.
+Public HTTPS, persistent volume, instance sizing, operational monitoring,
+and account/abuse controls must be verified before commercial launch.
+The Vercel and GitHub Pages deployments are static solo-capable clients,
+not the authoritative public game server.
 For restart recovery, run `npm run multiplayer` and mount a private persistent
 volume at `STATE_DIR` (defaults to `./state`). Keep exactly one process writing
 that directory. Live room checkpoints preserve the last saved battle, faction

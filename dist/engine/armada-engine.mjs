@@ -62,7 +62,7 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
    hit.hp=Math.max(0,hit.hp-damage);
    if(b.owner!=null){const vessel=m.ships[b.owner];if(vessel)vessel.weaponHits=(vessel.weaponHits??0)+1;}
    if(hit.hp===0){
-    if(typeof hit.id==='number')hit.respawn=4;
+    if(typeof hit.id==='number'){hit.respawn=4;hit.deaths=(hit.deaths??0)+1;}
     else m.score[b.team]+=5/m.relays.length;
     if(b.owner!=null)m.ships[b.owner].kills++;
    }
@@ -72,11 +72,14 @@ export function tickArmada(m,dt,{hulls,spawn,indexBySector,sectorOf}){
   return b.life>1e-9&&b.x>=-80&&b.x<=1040&&b.y>=0&&b.y<m.relays.length*540&&Math.abs(b.z)<400;
  });
  for(const [i,r] of m.relays.entries()){
-  const teams=new Set(moved[i].filter(s=>s.hp>0&&distance3(s,r)<90).map(s=>s.team));
-  const next=teams.size===1?[...teams][0]:-1;
+  const present=moved[i].filter(s=>s.hp>0&&distance3(s,r)<90);
+  r.occupants=[0,0];
+  for(const s of present)r.occupants[s.team]++;
+  const next=r.occupants[0]&&!r.occupants[1]?0:r.occupants[1]&&!r.occupants[0]?1:-1;
   if(next!==r.control)r.charge=0;r.control=next;
   if(next<0){r.charge=0;continue}
   m.score[next]+=dt/m.relays.length;r.charge+=dt;
+  for(const s of present)s.relaySeconds=(s.relaySeconds??0)+dt;
   const capital=m.capitals[i*2+next];
   if(r.charge>=3&&capital.hp>0){
    const target=closest(capital,moved[i],900);

@@ -22,9 +22,16 @@ const traffic=persistent?await createTrafficService({dir:stateDir}).catch(error=
 }):null;
 const historyDir=persistent?resolve(stateDir,'fleet-history'):undefined;
 if(traffic&&historyDir)await traffic.recoverBattles(await battleLedger(historyDir).all());
-const fleet=fleetService({historyDir,checkpointDir:persistent?resolve(stateDir,'fleet-rooms'):undefined,
+const configuredBudget=process.env.FLEET_COMBATANT_BUDGET;
+const combatantBudget=configuredBudget===undefined?2000:Number(configuredBudget);
+if(!Number.isInteger(combatantBudget)||combatantBudget<24||combatantBudget>2000)throw Error('FLEET_COMBATANT_BUDGET must be 24–2000');
+const fleet=fleetService({combatantBudget,historyDir,checkpointDir:persistent?resolve(stateDir,'fleet-rooms'):undefined,
   settleBattle:traffic?.settleBattle,reserve:traffic?.reserve});
 const server = createServer(async (request, response) => {
+  if(['GET','HEAD'].includes(request.method)&&new URL(request.url,'http://localhost').pathname==='/api/health'){
+    const data=JSON.stringify({game:'Ashen Reach',mode:persistent?'persistent':'ephemeral',campaign:!!traffic,combatantBudget});
+    response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(request.method==='HEAD'?undefined:data);return;
+  }
   if(fleet(request,response))return;
   if(war&&await war(request,response))return;
   if(traffic&&await traffic.handle(request,response))return;
@@ -37,7 +44,7 @@ const server = createServer(async (request, response) => {
   }
   try {
     const url = new URL(request.url, 'http://localhost');
-    const path = decodeURIComponent(url.pathname);
+    const path = decodeURIComponent(url.pathname==='/play'?'/fleet.html':url.pathname);
     if (path.includes('\0') || path.includes('\\')) throw Error('Invalid file path');
     const file = await realpath(resolve(documentRoot, '.' + (path === '/' ? '/index.html' : path)));
     const local = relative(documentRoot, file);
