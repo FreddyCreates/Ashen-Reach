@@ -11,7 +11,7 @@ function surface(color,finish){
  if(!surfaces.has(key)){
  const options={color,roughness:finish==='glass'?.17:finish==='light'?.25:.51,metalness:finish==='glass'?.62:finish==='light'?.16:.55};
  if(finish==='light'){options.emissive=color;options.emissiveIntensity=1.8}
- if(finish==='plate')Object.assign(options,armorMaps(),{bumpScale:.018,roughness:.66});
+ if(finish==='plate')Object.assign(options,armorMaps(),{bumpScale:.018,normalScale:new T.Vector2(.62,.62),roughness:.66});
  const m=new T.MeshStandardMaterial(options);m.name=finish+' '+color;surfaces.set(key,m)}
  return surfaces.get(key)
 }

@@ -3,7 +3,7 @@
 import * as T from './three.module.js';
 import {armorMaps} from './orbital-finish.mjs';
 const box=new T.BoxGeometry(), ring=new T.TorusGeometry(1,.055,8,64), tube=new T.CylinderGeometry(1,1,1,24);
-const metal=new T.MeshStandardMaterial({metalness:.64,roughness:.66,...armorMaps(),bumpScale:.18});
+const metal=new T.MeshStandardMaterial({metalness:.64,roughness:.66,...armorMaps(),bumpScale:.18,normalScale:new T.Vector2(.64,.64)});
 const lamps=new T.MeshBasicMaterial({toneMapped:false});
 const engineGlow=new T.MeshBasicMaterial({toneMapped:false});
 const outline=[[-104,38],[-110,-24],[-78,-76],[0,-156],[78,-76],[110,-24],[104,38],[69,98],[-69,98]];
@@ -40,7 +40,7 @@ function hullShape(poly,holes){
 function slab(root,shape,y,depth,bevel,color){
  const geo=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2,curveSegments:40});
  geo.rotateX(-Math.PI/2);geo.translate(0,y,0);
- root.add(new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness:.67,roughness:.68,...armorMaps(),bumpScale:.24})));
+ root.add(new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness:.67,roughness:.68,...armorMaps(),bumpScale:.24,normalScale:new T.Vector2(.64,.64)})));
 }
 export function capitalModel(team){
  const root=new T.Group(),twin=team===0,poly=twin?outline:wedge,holes=twin?apertureCenters:[];

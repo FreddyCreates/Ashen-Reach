@@ -2,18 +2,20 @@ import {basis} from './flight-dynamics.mjs';
 import * as T from './three.module.js';
 import {nebulaTexture,starField} from './celestial-sky.mjs';
 import {shipModel, shipDetailModel} from './fleet-models.mjs';
+import {renderSize} from './render-budget.mjs';
 
 import {capitalModel, carrierModel, glowTexture, mapBattlePoint, mapBattleVelocity} from './orbital-war-assets.mjs';
 
 const cyan = 0x65efff, amber = 0xff8844;
-const box = new T.BoxGeometry();
 export function carrierView(canvas) {
   const renderer = new T.WebGLRenderer({canvas,antialias:true});
   const gl = renderer.getContext();
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const software = debug && /swiftshader|llvmpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
-  if (software) renderer.setSize(960,540,false);
-  else if (navigator.hardwareConcurrency <= 4) renderer.setSize(800,450,false);
+  const budget = {software, lowPower:(navigator.hardwareConcurrency || 8) <= 4};
+  const initial = renderSize(canvas.clientWidth || 1280, canvas.clientHeight || 720, devicePixelRatio || 1, budget);
+  renderer.setSize(initial.width,initial.height,false);
+  renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.15;
   const scene = new T.Scene();
@@ -84,9 +86,14 @@ export function carrierView(canvas) {
   const cameraTarget=new T.Vector3(), cameraGoal=new T.Vector3(),fw=new T.Vector3(),up=new T.Vector3(),right=new T.Vector3(),rotation=new T.Matrix4();
   const mapped=(a,sign,out)=>out.set(sign*a[1],a[2],-sign*a[0]);
   let cameraReady=false, lastTime=Infinity;
-  const bolts=new T.InstancedMesh(box,new T.MeshBasicMaterial({toneMapped:false}),96);
-  bolts.frustumCulled=false;
-  scene.add(bolts);
+  const boltGeometry=new T.CylinderGeometry(.52,.18,1,6);
+  boltGeometry.rotateX(Math.PI/2);
+  const boltMaterial=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true});
+  const haloMaterial=new T.MeshBasicMaterial({toneMapped:false,vertexColors:true,transparent:true,opacity:.24,depthWrite:false,blending:T.AdditiveBlending});
+  const bolts=new T.InstancedMesh(boltGeometry,boltMaterial,96);
+  const boltHalos=new T.InstancedMesh(boltGeometry,haloMaterial,96);
+  bolts.frustumCulled=boltHalos.frustumCulled=false;
+  scene.add(bolts,boltHalos);
   const cursor=new T.Object3D();
   const direction=new T.Vector3();
   let previous=0, lastSector;
@@ -147,7 +154,7 @@ export function carrierView(canvas) {
       scene.remove(obj);
       ships.delete(id);
     }
-    bolts.count=Math.min(g.shots.length,96);
+    bolts.count=boltHalos.count=Math.min(g.shots.length,96);
     g.shots.slice(0,bolts.count).forEach((shot,i)=>{
       cursor.position.set(horizontal(shot.y),shot.z??0,depth(shot.x));
       const [vx,,vz]=mapBattleVelocity(shot.dx,shot.dy,me.team);
@@ -157,13 +164,19 @@ export function carrierView(canvas) {
       cursor.updateMatrix();
       bolts.setMatrixAt(i,cursor.matrix);
       bolts.setColorAt(i,new T.Color(shot.team?amber:cyan));
+      cursor.scale.setScalar(shot.capital?5.6:2.6);
+      cursor.scale.z*=14;
+      cursor.updateMatrix();
+      boltHalos.setMatrixAt(i,cursor.matrix);
+      boltHalos.setColorAt(i,new T.Color(shot.team?amber:cyan));
     });
-    bolts.instanceMatrix.needsUpdate=true;
+    bolts.instanceMatrix.needsUpdate=boltHalos.instanceMatrix.needsUpdate=true;
     if(bolts.instanceColor)bolts.instanceColor.needsUpdate=true;
+    if(boltHalos.instanceColor)boltHalos.instanceColor.needsUpdate=true;
     for(const e of impacts){const age=(now-e.born)/650;e.sprite.visible=age>=0&&age<1;if(e.sprite.visible){e.sprite.scale.setScalar(e.size*(.35+age));e.sprite.material.opacity=(1-age)**2;}}
     const pos=ships.get(me.id)?.position;if(!pos)return;
     const width=canvas.clientWidth,height=canvas.clientHeight;
-    if(width&&height){const dpr=software?1:Math.min(globalThis.devicePixelRatio||1,1.5);const cap=software?960:1920;const w=Math.min(cap,Math.round(width*dpr)),h=Math.max(1,Math.round(w*height/width));if(canvas.width!==w||canvas.height!==h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=camera.aspect<1?76:56;camera.updateProjectionMatrix();}}
+    if(width&&height){const size=renderSize(width,height,globalThis.devicePixelRatio||1,budget);if(canvas.width!==size.width||canvas.height!==size.height){renderer.setSize(size.width,size.height,false);camera.aspect=width/height;camera.fov=camera.aspect<1?76:56;camera.updateProjectionMatrix();}}
     if(g.mode==='armada'){const b=basis(me.angle,me.pitch,0);mapped(b.forward,sign,fw);mapped(b.up,sign,up);cameraGoal.copy(pos).addScaledVector(fw,-62).addScaledVector(up,17);cameraTarget.copy(pos).addScaledVector(fw,95);camera.up.copy(up);}else{cameraGoal.set(pos.x,17,pos.z+62);cameraTarget.set(pos.x,5,pos.z-95);camera.up.set(0,1,0);}
     camera.position.lerp(cameraGoal,cameraReady&&lastSector===g.sector?k:1);cameraReady=true;
     camera.lookAt(cameraTarget);stars.position.copy(camera.position);

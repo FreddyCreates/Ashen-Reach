@@ -3,8 +3,9 @@ import {shipModel,shipDetailModel} from './fleet-models.mjs';
 import {capitalModel,glowTexture} from './orbital-war-assets.mjs';
 import {encounterRange} from './world-encounter.mjs';
 import {nebulaTexture,starField} from './celestial-sky.mjs';
+import {renderSize} from './render-budget.mjs';
 let view=null,failed=false;
-const tmp=new T.Vector3(),up=new T.Vector3(),dir=new T.Vector3(),nose=new T.Vector3(0,0,-1),boltAxis=new T.Vector3(0,0,1);
+const tmp=new T.Vector3(),up=new T.Vector3(),dir=new T.Vector3(),nose=new T.Vector3(0,0,-1);
 const starDirection=new T.Vector3(-.72,.54,.44).normalize(),frame=new T.Matrix4(),inverseFrame=new T.Matrix4(),back=new T.Vector3();
 function init(){
  const canvas=document.createElement('canvas');canvas.className='navigation-display world-orbit';canvas.setAttribute('aria-label','Open-world orbital flight');document.body.prepend(canvas);
@@ -33,11 +34,13 @@ function init(){
   atmo.scale.setScalar(1.024);group.add(ground,clouds,atmo);sky.add(group);return group
  });
  const player=new T.Group();local.add(player);
- const models=new Map(),boltGeo=new T.BoxGeometry(.35,.35,8),boltMats=[new T.MeshBasicMaterial({color:0xa2edff,toneMapped:false}),new T.MeshBasicMaterial({color:0xffbb70,toneMapped:false})];
+ const models=new Map(),boltGeo=new T.CylinderGeometry(.52,.18,1,6);boltGeo.rotateX(Math.PI/2);
+ const boltMats=[new T.MeshBasicMaterial({color:0xa2edff,toneMapped:false}),new T.MeshBasicMaterial({color:0xffbb70,toneMapped:false})];
  const bolts=Array.from({length:180},()=>{const m=new T.Mesh(boltGeo,boltMats[0]);m.visible=false;local.add(m);return m});
  const flare=glowTexture(),impacts=Array.from({length:24},()=>{const sprite=new T.Sprite(new T.SpriteMaterial({map:flare,color:0xffbb67,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));sprite.visible=false;local.add(sprite);return{sprite,born:-Infinity,size:1};});
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;canvas.hidden=true;});
- return {canvas,gl,sky,local,camera,stars,planets,player,models,bolts,boltMats,impacts,light,sun,impactIndex:0,encounter:null,hull:-1,ratio:0,w:0,h:0};
+ const rendererName=gl.getContext().getExtension('WEBGL_debug_renderer_info');
+ return {canvas,gl,sky,local,camera,stars,planets,player,models,bolts,boltMats,impacts,light,sun,impactIndex:0,encounter:null,hull:-1,ratio:0,w:0,h:0,budget:{software:/swiftshader|llvmpipe/i.test(String(rendererName&&gl.getContext().getParameter(rendererName.UNMASKED_RENDERER_WEBGL)||'')),lowPower:(navigator.hardwareConcurrency||8)<=4}};
 }
 function project(v,s,out){return out.set(v.dot(s.right),v.dot(up),-v.dot(s.forward))}
 let glow;
@@ -49,8 +52,8 @@ export function drawWorldOrbit(s,g,now,cockpit=false){
  if(!s||s.alt<85000||failed||new URLSearchParams(location.search).get('renderer')==='software'){if(view)view.canvas.hidden=true;return false;}
  if(!view)view=init();if(!view)return false;
  const {canvas,gl,sky,local,camera,stars,planets,player,models,bolts,boltMats}=view;canvas.hidden=false;
- const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),ratio=Math.min(devicePixelRatio||1,1.5,Math.sqrt(1800000/(w*h)));
- if(view.w!==w||view.h!==h||view.ratio!==ratio){view.w=w;view.h=h;view.ratio=ratio;gl.setPixelRatio(ratio);gl.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<h?72:60;camera.updateProjectionMatrix()}
+ const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),size=renderSize(w,h,devicePixelRatio||1,view.budget),ratio=size.ratio;
+ if(view.w!==w||view.h!==h||view.ratio!==ratio){view.w=w;view.h=h;view.ratio=ratio;gl.setPixelRatio(1);gl.setSize(size.width,size.height,false);camera.aspect=w/h;camera.fov=w<h?72:60;camera.updateProjectionMatrix()}
  up.copy(s.right).cross(s.forward).normalize();
  frame.makeBasis(s.right,up,back.copy(s.forward).negate());inverseFrame.copy(frame).invert();
  stars.quaternion.setFromRotationMatrix(inverseFrame);sky.backgroundRotation.setFromRotationMatrix(inverseFrame);
@@ -75,7 +78,7 @@ export function drawWorldOrbit(s,g,now,cockpit=false){
    if(u.capital)m.rotateZ(u.team?-.73:.84);
 
   }
-  bolts.forEach((m,i)=>{const b=e.shots[i];m.visible=!!b;if(b){m.material=boltMats[b.team];project(tmp.copy(offset).add(b.p),s,m.position);project(b.v,s,dir).normalize();m.quaternion.setFromUnitVectors(boltAxis,dir);}});
+  bolts.forEach((m,i)=>{const b=e.shots[i];m.visible=!!b;if(b){m.material=boltMats[b.team];project(tmp.copy(offset).add(b.p),s,m.position);project(b.v,s,dir).normalize();m.quaternion.setFromUnitVectors(nose,dir);m.scale.set(b.capital?5.6:2.6,b.capital?5.6:2.6,b.capital?39:18);}});
    for(const fx of view.impacts){const age=(now-fx.born)/680;fx.sprite.visible=age>=0&&age<1;if(fx.sprite.visible){project(tmp.copy(offset).add(fx.world),s,fx.sprite.position);fx.sprite.scale.setScalar(fx.size*(.45+age));fx.sprite.material.opacity=(1-age)**2;}}
  }else{for(const m of bolts)m.visible=false;for(const fx of view.impacts)fx.sprite.visible=false;}
  try{gl.clear();gl.render(sky,camera);gl.clearDepth();gl.render(local,camera);}catch(error){console.warn('Orbital renderer fallback',error);failed=true;canvas.hidden=true;return false}
