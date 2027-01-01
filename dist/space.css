@@ -377,6 +377,8 @@ body.world-flight #flight-quick{display:flex;position:absolute;left:50%;transfor
 body.carrier-walk #flight-quick{bottom:calc(100px + env(safe-area-inset-bottom))}
 body.carrier-walk #world-drive,body.carrier-walk #world-brake,body.carrier-walk #world-land,body.carrier-walk #world-fire,body.carrier-walk #world-combat,body.carrier-walk #stick span{display:none}
 body.carrier-walk #world-carrier{min-width:108px}
+body.carrier-interior #world-drive,body.carrier-interior #world-brake,body.carrier-interior #world-land,body.carrier-interior #world-fire,body.carrier-interior #world-combat,body.carrier-interior #world-nav,body.carrier-interior #world-thrust,body.carrier-interior #stick span{display:none}
+body.carrier-interior #world-carrier{min-width:108px}
 @media(orientation:landscape){body.world-flight #flight-quick{bottom:calc(14px + env(safe-area-inset-bottom));max-width:38vw}}
 @media(orientation:portrait){body.world-flight #flight-quick{bottom:calc(clamp(100px,25vw,145px) + 34px + env(safe-area-inset-bottom));max-width:calc(100vw - 124px)}#flight-quick button{min-width:58px;min-height:39px;padding:5px 6px}body.world-flight #journey-tool-toggle,body.world-flight #world-fire{bottom:calc(clamp(100px,25vw,145px) + 42px + env(safe-area-inset-bottom))}}
 @media(orientation:portrait){body.world-flight #flight-quick{width:148px;max-width:calc(100vw - 128px);gap:4px}#flight-quick button{flex:1 0 64px}}

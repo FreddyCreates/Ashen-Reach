@@ -33,6 +33,10 @@ try {
   const p=await evaluate(`(()=>{const e=[...document.querySelectorAll('#choices button')].find(b=>b.textContent.includes(${JSON.stringify(text)}));if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
   assert.ok(p,text);await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  }
+ async function action(text){
+  const p=await evaluate(`(()=>{const e=[...document.querySelectorAll('#actions button')].find(b=>b.textContent.includes(${JSON.stringify(text)}));if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  assert.ok(p,text);await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }
  async function boot(width,height){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:3,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
   await cdp('Page.navigate',{url:address+'/'});
@@ -75,6 +79,17 @@ try {
  await wait(()=>evaluate("document.querySelector('#panel').hidden&&document.querySelector('#flight-distance').textContent.match(/^([0-7]) m$/)&&document.querySelector('#flight-speed').textContent==='0 m/s'"),150000);
  await tap('#world-carrier');await wait(()=>evaluate("[...document.querySelectorAll('#choices button')].some(b=>b.textContent.startsWith('Board Lantern'))"));await choice('Board Lantern');
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-board');
+ // Walk to the aft hatch, enter the enclosed carrier corridor, use the bridge
+ // console, and return through the same hatch without teleporting.
+ await holdStick(0,1.2,19500);
+ await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
+ await tap('#journey-tool-toggle');await action('Enter carrier interior');
+ await wait(()=>evaluate("document.body.classList.contains('carrier-interior')"));await capture('mobile-carrier-interior');
+ await holdStick(0,1.2,5200);await tap('#journey-tool-toggle');await action('Bridge console');
+ await wait(()=>evaluate("document.querySelector('#feedback').textContent.includes('Bridge console online')"));
+ await holdStick(0,-1.2,5200);await tap('#journey-tool-toggle');await action('Exit to flight deck');
+ await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-interior-return');
+ console.log('Carrier interior hatch, bridge console, and return path passed.');
  await holdStick(1.2,0,4500);console.log('Deck walk outward:',await evaluate("document.querySelector('#hud').textContent"));await capture('mobile-carrier-walk');
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>9"),20000);
  await tap('#world-carrier');assert.ok(await evaluate("document.body.classList.contains('carrier-walk')"));

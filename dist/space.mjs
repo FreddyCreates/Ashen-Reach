@@ -2,6 +2,8 @@ import {tenderFor,tenderStatus,requestTender,advanceTender,boardTender,walkTende
 import {fleetSortieUrl} from './campaign-sortie.mjs';
 import {createEncounter,encounterRange,stepEncounter} from './world-encounter.mjs';
 import {drawWorldOrbit} from './world-orbit-view.mjs';
+import {drawCarrierInterior} from './carrier-interior-view.mjs';
+import {INTERIOR_HATCH_Z,interiorSpawn,interiorStatus,stepInterior,interiorInteract} from './carrier-interior.mjs';
 import {bindContact,bindStick,combineAxis} from './touch-flight.mjs';
 import {freightPlaytest,downloadFreightReport} from './freight-playtest.mjs';
 import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome,relaySpirit,relayGuidance} from './convoy-defense.mjs';
@@ -175,7 +177,7 @@ function firstDispatch(message=''){
  }
  $('choices').prepend(list);
 }
-function flightHelp(){return overlay?'':g.mode==='surface'&&war?'W/S · Move  A/D · Aim  Space · Fire  R · Reload  F · Loot':g.mode==='surface'?'W/S · Walk  A/D · Turn  Space · Fire  R · Reload  F · Collect':g.mode==='carrier'?'W/S · Walk  A/D · Turn  F · Board':g.mode==='journey'?'W/S · Drive　 A/D · Turn　 I/K · Pitch　 U/J · Lift　 F · Bearing　 V · Cam':g.mode==='survey'?'W/S · Thrust　 A/D · Turn　 U/J · Climb / descend　 F · Orbit　 V · Cam':g.mode==='navigation'?'W/S · Prograde / retrograde　 A/D · Radial burn　 F · Patrol':g.mode==='deck'?'WASD / arrows · Walk　 Drag · Look　 F · Helm':'WASD / arrows · Fly　 Space · Fire　 E · Spirit　 F · Claim　 V · Cam'}
+function flightHelp(){return overlay?'':g.mode==='surface'&&war?'W/S · Move  A/D · Aim  Space · Fire  R · Reload  F · Loot':g.mode==='surface'?'W/S · Walk  A/D · Turn  Space · Fire  R · Reload  F · Collect':g.mode==='carrier'?'W/S · Walk  A/D · Turn  F · Systems':g.mode==='interior'?'W/S · Walk  A/D · Turn  F · Bridge / hatch':g.mode==='journey'?'W/S · Drive　 A/D · Turn　 I/K · Pitch　 U/J · Lift　 F · Bearing　 V · Cam':g.mode==='survey'?'W/S · Thrust　 A/D · Turn　 U/J · Climb / descend　 F · Orbit　 V · Cam':g.mode==='navigation'?'W/S · Prograde / retrograde　 A/D · Radial burn　 F · Patrol':g.mode==='deck'?'WASD / arrows · Walk　 Drag · Look　 F · Helm':'WASD / arrows · Fly　 Space · Fire　 E · Spirit　 F · Claim　 V · Cam'}
 function unpause(){focusAfterTransition();document.querySelector('.chart-search')?.remove();stop();overlay=false;$('panel').hidden=true;$('controls').hidden=false;label('help',flightHelp());actions()}
 function deck(){g.yaw=0;g.pitch=-.02;g.mode='deck';boardNavigator(g.crew,g.ship);receipt('Boarded vessel');g.x=0;g.z=4;g.shots=[];g.enemies=[];g.spirit=0;unpause();tell('Walk forward to the illuminated helm.')}
 function launch(){
@@ -210,7 +212,7 @@ function landMenu(){
 }
 function carrierMenu(){
  const s=g.journey,t=tenderFor(s.body,s.team),status=tenderStatus(s,t),opts=[];
- if(status.ready&&!s.tenderApproach&&document.querySelector('.world-orbit:not([hidden])'))opts.push(['Board '+t.name,()=>{const w=boardTender(s,t);if(!w){tell('Landing envelope lost.');return}takeHelm();g.carrierWalk=w;g.mode='carrier';unpause();tell('On the carrier deck. Walk the central lane; return to your parked ship to depart.')}]);
+ if(status.ready&&!s.tenderApproach&&document.querySelector('.world-orbit:not([hidden])'))opts.push(['Board '+t.name,()=>{const w=boardTender(s,t);if(!w){tell('Landing envelope lost.');return}takeHelm();g.carrierWalk=w;g.carrierInterior=null;g.mode='carrier';unpause();tell('On the carrier deck. Walk to the aft hatch for the enclosed bridge.')}]);
  if(status.ready&&!document.querySelector('.world-orbit:not([hidden])'))opts.push(['Deck walk requires WebGL',()=>tell('The compatibility renderer cannot show the flight deck.')]);
  if(status.distance<=15000&&!status.ready)opts.push(['Request carrier landing',()=>{takeHelm();s.navTender=t;s.tenderStage=null;s.burn=0;requestTender(s,t);unpause();tell('Carrier landing approach active. Manual movement cancels.')}]);
  opts.push(['Track carrier',()=>{takeHelm();s.navTender=t;s.aim=true;s.cruise=false;s.tactical=true;unpause();tell('Follow the carrier marker. Use transit if travelling long range.')}],['Return to flight',unpause]);
@@ -219,6 +221,16 @@ function carrierMenu(){
 function leaveCarrier(){
  if(!returnTender(g.carrierWalk)){tell('Return within 9 metres of your parked vessel.');return}
  g.carrierWalk=null;g.mode='journey';g.journey.tactical=true;g.journey.cruise=false;g.journey.aim=false;g.journey.navTender=null;g.journey.burn=0;unpause();tell('Back aboard. Climb to clear the carrier deck.');
+}
+function enterCarrierInterior(){
+ if(g.mode!=='carrier'||!g.carrierWalk)return;
+ if(Math.hypot(g.carrierWalk.x,g.carrierWalk.z-INTERIOR_HATCH_Z)>3.4){tell('Walk to the aft hatch at the far end of the flight deck.');return}
+ g.carrierInterior=interiorSpawn();g.mode='interior';unpause();tell('Carrier interior entered. Walk forward to the bridge console.');
+}
+function leaveCarrierInterior(){
+ if(g.mode!=='interior'||!g.carrierInterior)return;
+ if(!interiorStatus(g.carrierInterior).atHatch){tell('Return to the aft hatch before leaving the carrier interior.');return}
+ g.carrierInterior=null;g.mode='carrier';unpause();tell('Back on the flight deck. Your ship remains parked at the same coordinates.');
 }
 function toggleDrive(){
  const s=g.journey;if(!s)return;takeHelm();s.tenderApproach=false;s.tenderStage=null;s.harborApproach=false;s.burn=0;s.cruise=!s.cruise;s.tactical=!s.cruise;
@@ -686,6 +698,7 @@ function warSupply(){
 }
 function warLoot(){const s=war?.snapshot;if(!s)return;const l=s.loot.find(l=>Math.hypot(l.x-s.self.x,l.z-s.self.z)<=4);if(l)war.enqueue('loot',{id:l.id});else tell('No loot within 4 m.')}
 function bridge(){
+ if(g.mode==='interior'){panel('Carrier interior','Walkable bridge corridor. The aft hatch returns to the flight deck.',[['Resume interior walk',unpause],['Bridge console',()=>{const hit=interiorInteract(g.carrierInterior);if(hit==='bridge-console'){g.carrierInterior.bridgeAccessed=true;receipt('Carrier bridge accessed');tell('Bridge console online. Flight deck control remains with you.')}else tell('Move to the illuminated bridge console first.')}],['Exit to flight deck',leaveCarrierInterior]]);return}
  if(g.mode==='carrier'){panel('Carrier flight deck','Your ship is parked at the landing point.',[['Resume deck walk',unpause],['Return to ship',leaveCarrier]]);return}
  if(g.mode==='surface'&&war){panel('Relay Crown · online','Your online character remains vulnerable while this menu is open.',[['Resume',unpause],['Return to offline vessel',exitWar]]);return}
 
@@ -721,6 +734,12 @@ function interact(){
  if(g.mode==='surface'&&war){warLoot();return}
  if(g.mode==='surface'){tell(interactGround(g.expedition,ledger));return}
  if(g.mode==='carrier'){leaveCarrier();return}
+ if(g.mode==='interior'){
+  const hit=interiorInteract(g.carrierInterior);
+  if(hit==='bridge-console'){g.carrierInterior.bridgeAccessed=true;receipt('Carrier bridge accessed');tell('Bridge console online. Carrier systems acknowledge your crew.');actions();return}
+  if(hit==='flight-deck-hatch'){leaveCarrierInterior();return}
+  tell('Move toward the illuminated console or aft hatch.');return
+ }
  if(g.mode==='journey'){selectDestination();return}
  if(g.mode==='survey'||g.mode==='navigation'){returnFlight();return}
  if(g.mode==='deck'){if(g.z>-4){tell('Approach the forward helm.');return}launch();return}
@@ -734,7 +753,7 @@ function interact(){
 }
 function actions(){
  document.body.classList.toggle('ground-combat',g.mode==='surface'&&!overlay);$('world-steer').querySelector('span').textContent=g.mode==='surface'?'AIM':'STEER';
- document.body.classList.toggle('world-flight',['journey','carrier'].includes(g.mode)&&!overlay);document.body.classList.toggle('carrier-walk',g.mode==='carrier'&&!overlay);$('world-drive').textContent=g.journey?.cruise?'TRANSIT':'COMBAT';$('world-carrier').textContent=g.mode==='carrier'?'BOARD SHIP':'CARRIER';document.body.classList.remove('journey-tools-open');$('journey-tool-toggle').setAttribute('aria-expanded','false');
+ document.body.classList.toggle('world-flight',['journey','carrier','interior'].includes(g.mode)&&!overlay);document.body.classList.toggle('carrier-walk',g.mode==='carrier'&&!overlay);document.body.classList.toggle('carrier-interior',g.mode==='interior'&&!overlay);$('world-drive').textContent=g.journey?.cruise?'TRANSIT':'COMBAT';$('world-carrier').textContent=g.mode==='carrier'?'BOARD SHIP':g.mode==='interior'?'FLIGHT DECK':'CARRIER';document.body.classList.remove('journey-tools-open');$('journey-tool-toggle').setAttribute('aria-expanded','false');
  const a=$('actions'),previous=document.activeElement;
  const focused=a.contains(previous)?previous.textContent:null;
  buttonFlightHolds.clear();a.replaceChildren();renderActions(a);
@@ -772,7 +791,8 @@ function holdFlightButton(label,key,a,onPress){
 function renderActions(a){
  if(g.mode==='surface'&&war){holdFlightButton('Fire','fire',a,()=>{groundFireLatch=true});button('Loot',warLoot,a);button('Capture',()=>war.enqueue('capture'),a);button('Reload',()=>war.enqueue('reload'),a);button('Mouse aim',()=>{document.body.requestPointerLock?.()},a);button('Supply',warSupply,a);button('Respawn',()=>war.enqueue('respawn'),a);button('Exit warfront',exitWar,a);return}
  if(g.mode==='surface'){button('Collect sample',interact,a);holdFlightButton('Fire','fire',a,()=>{groundFireLatch=true});button('Reload',()=>reloadExpedition(g.expedition,ledger),a);button('Mouse aim',()=>document.body.requestPointerLock?.(),a);button('Board vessel',boardSurface,a);return}
- if(g.mode==='carrier'){button('Return to parked vessel',leaveCarrier,a);return}
+ if(g.mode==='carrier'){button('Enter carrier interior',enterCarrierInterior,a);button('Return to parked vessel',leaveCarrier,a);return}
+ if(g.mode==='interior'){button('Bridge console',()=>interact(),a);button('Exit to flight deck',leaveCarrierInterior,a);return}
  if(g.mode==='journey'){
   if(dispatchState(ledger)==='loaded')button('Dispatch',()=>firstDispatch(),a);
   for(const [label,key] of [['Climb','u'],['Descend','j'],['Pitch up','i'],['Pitch down','k']]){
@@ -855,6 +875,7 @@ function update(dt){
  if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):combineAxis(driveStick.active?0:x/mag,steer.x);war.step(g.expedition,{turn,drive:-z/mag,strafe:locked||driveStick.active?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},performance.now(),dt);groundFireLatch=false;if(sendAim)warMouseTurn-=turn;return}
  if(g.mode==='surface'){const locked=!!document.pointerLockElement,turn=locked?Math.max(-1,Math.min(1,warMouseTurn)):combineAxis(driveStick.active?0:x/mag,steer.x);stepExpedition(g.expedition,{turn,drive:-z/mag,strafe:locked||driveStick.active?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},dt,ledger);groundFireLatch=false;if(locked)warMouseTurn-=turn*dt/.125;if(Math.abs(warMouseTurn)<.001)warMouseTurn=0;if(g.expedition.hp<=0)boardSurface();return}
  if(g.mode==='carrier'){walkTender(g.carrierWalk,dt,{turn:combineAxis(driveStick.active?0:x/mag,steer.x),drive:-z/mag,strafe:driveStick.active?x/mag:0});return}
+ if(g.mode==='interior'){stepInterior(g.carrierInterior,dt,{turn:combineAxis(driveStick.active?0:x/mag,steer.x),drive:-z/mag,strafe:driveStick.active?x/mag:0});return}
  if(g.mode==='journey'){
   const s=g.journey,turn=combineAxis(driveStick.active?0:x/mag,steer.x),pitch=combineAxis(Number(isHeld('i'))-Number(isHeld('k')),-steer.y),near=s.alt<10000;
   const manual={turn,drive:-z/mag,strafe:driveStick.active?x/mag:0,pitch:near?0:pitch,lift:combineAxis(Number(isHeld('u'))-Number(isHeld('j')),near?pitch:0),brake:brakeHeld||isHeld('brake')||isHeld('b')};
@@ -1020,7 +1041,7 @@ $('journey-tool-toggle').onclick=()=>{const open=!document.body.classList.contai
 $('world-drive').onclick=toggleDrive;
 $('world-land').onclick=landMenu;
 $('world-nav').onclick=selectDestination;
-$('world-carrier').onclick=()=>g.mode==='carrier'?leaveCarrier():carrierMenu();
+$('world-carrier').onclick=()=>g.mode==='carrier'?leaveCarrier():g.mode==='interior'?leaveCarrierInterior():carrierMenu();
 const worldFire=$('world-fire');
 // A press is a shot request, not a transient frame-level hold. Touchscreens
 // may dispatch both touch and pointer events; only the first begins the hold.
@@ -1173,7 +1194,8 @@ function frame(now){
   try{
   g.canLook=!overlay||g.mode==='hangar';
   if(!districtOpen){
-    const orbit=drawWorldOrbit(g.mode==='carrier'?tenderEye(g.journey,g.carrierWalk):g.mode==='journey'?g.journey:null,g,now,cameraMode==='cockpit');
+    const interior=drawCarrierInterior(g.mode==='interior'?g.carrierInterior:null,now);
+    const orbit=interior?false:drawWorldOrbit(g.mode==='carrier'?tenderEye(g.journey,g.carrierWalk):g.mode==='journey'?g.journey:null,g,now,cameraMode==='cockpit');
     drawJourney(g.mode==='journey'&&!orbit?g.journey:null,now,stationFor(ledger,sector),commissionedBuilding(ledger));
     drawSurface(g.mode==='surface'?g.expedition:null,g.ship);
     if(g.mode==='surface')showTrajectory(null);
@@ -1204,7 +1226,7 @@ function frame(now){
   const bomber=g.convoy&&g.enemies.find(ship=>ship.role==='torpedo');
   const relayHint=g.convoy?' · '+relayGuidance(g.convoy,g,recharge):'';
   const threat=bomber?' · Bomber lock '+Math.ceil(5-bomber.lock)+'s':'';
-  const h=overlay?'':g.mode==='carrier'?'Carrier deck · '+Math.round(Math.hypot(g.carrierWalk.x,g.carrierWalk.z))+' m to parked ship':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'% · '+groundMagazine(g.expedition)+'\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.tenderApproach?'Carrier approach · '+Math.round(tenderStatus(g.journey,g.journey.tender).distance)+' m':g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):g.journey.cruise?'Transit flight':'Combat flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+relayHint+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
+  const h=overlay?'':g.mode==='carrier'?'Carrier deck · '+Math.round(Math.hypot(g.carrierWalk.x,g.carrierWalk.z))+' m to parked ship':g.mode==='interior'?'Carrier interior · '+Math.round(interiorStatus(g.carrierInterior).console)+' m to bridge console':g.mode==='surface'&&war?(g.expedition.name+' · '+war.snapshot.self.faction+' · HP '+g.expedition.hp+' · Kills '+war.snapshot.self.score+' · Nearby '+war.snapshot.players.filter(p=>p.hp>0).length+' · '+war.snapshot.self.weapon.toUpperCase()+' '+(war.snapshot.self.reloadMs>0?'RECHARGING':war.snapshot.self.charge+'/'+war.snapshot.self.capacity)+'\n'+Object.entries(war.snapshot.territory).map(([id,f])=>id.split('-').at(-1)+': '+f).join(' / ')+'\n'+Object.entries(war.snapshot.self.inventory).map(([k,v])=>k+' ×'+v).join(' · ')+'\n'+(war.failure?'NETWORK: ':'')+war.notice):g.mode==='surface'?(g.expedition.name+' · Suit '+Math.ceil(g.expedition.hp)+'% · '+groundMagazine(g.expedition)+'\nSamples '+g.expedition.sites.filter(t=>t.kind==='sample'&&t.taken).length+'/'+g.expedition.sites.filter(t=>t.kind==='sample').length+' · Sentinels '+g.expedition.sites.filter(t=>t.kind==='drone'&&t.hp>0).length+' · Ship '+Math.round(Math.hypot(g.expedition.x,g.expedition.z))+' m\n'+g.expedition.notice):g.mode==='journey'?((portStatus?approachPort.id+' APPROACH · '+Math.round(portStatus.range)+' m range · '+Math.round(portStatus.height)+' m deck clearance\n':'')+(tracked?stationBearing(tracked,g.journey)+'\n':'')+(g.crew.duty==='helm'?'Astra · '+g.crew.flightOrder.stage+' → '+g.journey.target.name+'\n':'')+(g.journey.tenderApproach?'Carrier approach · '+Math.round(tenderStatus(g.journey,g.journey.tender).distance)+' m':g.journey.alt<5?(sector%4===2?'Cloud skimming':'Surface drive'):g.journey.cruise?'Transit flight':'Combat flight')+' · '+(g.journey.alt<1000?Math.round(g.journey.alt)+' m':Math.round(g.journey.alt/1000).toLocaleString()+' km')+' altitude · '+Math.round(g.journey.v.length()).toLocaleString()+' m/s'):nav?('Orbit · '+Math.round(nav.altitude/1000)+' km　 '+(nav.speed/1000).toFixed(2)+' km/s　 ×'+g.trajectory.warp+'\nPeriapsis '+Math.round(nav.periapsis/1000)+' km  /  Apoapsis '+(Number.isFinite(nav.apoapsis)?Math.round(nav.apoapsis/1000)+' km':'escape')):g.mode==='survey'?(surveyStatus(g.survey)+(g.crew.duty==='survey'?' · Astra piloting':'')):g.mode==='deck'?'Forward helm · '+Math.max(0,Math.ceil(g.z+4))+' m':((g.convoy?'Mercy Bell '+g.convoy.shield+'% · Wave '+g.convoy.wave+'/2'+threat+relayHint+'\n':'')+'Hull '+g.hp+'/'+ships[g.ship].hull+'　 Patrol '+g.enemies.length+'　 Spirit '+(recharge?Math.ceil(recharge)+'s':'ready'));
   if(h!==hud){hud=h;$('hud').textContent=h}
   label('location',g.world.name+' / '+ships[g.ship].name);
   if(g.mode==='journey'&&!overlay){const e=g.journey.encounter;$('world-combat').textContent=encounterRange(e,g.journey)<14000?'FLEET CONTACT · '+'Lantern '+e.units.filter(u=>u.team===0&&u.hp>0).length+' / Ember '+e.units.filter(u=>u.team===1&&u.hp>0).length+' · '+(g.journey.team?'Ember':'Lantern')+' pilot · '+e.kills+' kills':'';}
