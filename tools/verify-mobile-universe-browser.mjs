@@ -88,6 +88,7 @@ try {
  // Walk to the aft hatch, enter the enclosed carrier corridor, use the bridge
  // console, and return through the same hatch without teleporting.
  await holdKey('w',19500);
+ console.log('Deck aft walk HUD:',await evaluate("document.querySelector('#hud').textContent"));
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
  await tap('#journey-tool-toggle');await action('Enter carrier interior');
  await wait(()=>evaluate("document.body.classList.contains('carrier-interior')"));await capture('mobile-carrier-interior');
