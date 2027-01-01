@@ -108,7 +108,8 @@ try {
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
  await tap('#journey-tool-toggle');await action('Enter carrier interior');
  await wait(()=>evaluate("document.body.classList.contains('carrier-interior')"));await capture('mobile-carrier-interior');
- await holdStick(0,1.2,5200);await tap('#journey-tool-toggle');await action('Bridge console');
+ // Interior forward is negative Z: walk from the aft hatch to the bridge.
+ await holdStick(0,-1.2,5200);await tap('#journey-tool-toggle');await action('Bridge console');
  await wait(()=>evaluate("document.querySelector('#feedback').textContent.includes('Bridge console online')"));
  await holdStick(0,-1.2,5200);await tap('#journey-tool-toggle');await action('Exit to flight deck');
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-interior-return');
