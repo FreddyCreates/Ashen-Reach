@@ -36,3 +36,6 @@ test('Ember fires as Ember and only opponents are eligible to hit player',()=>{
  const s=newJourney(0);s.team=1;const e=createEncounter(s);stepEncounter(e,s,.025,true);
  assert.equal(e.shots.find(p=>p.owner==='player')?.team,1);
 });
+test('short transit thrust has prompt physical displacement; sustained strafe is real long-distance travel',()=>{
+ const s=newJourney(0);s.aim=false;const p=s.p.clone();advance(s,.5,{drive:1});assert.ok(s.p.distanceTo(p)>4000);advance(s,2,{brake:true});const x=s.p.x;advance(s,2,{strafe:1});assert.ok(s.p.x-x>100000);assert.ok(s.v.x>0);
+});

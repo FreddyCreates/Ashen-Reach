@@ -2,15 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {stickVector} from '../dist/touch-flight.mjs';
+import {bindStick} from '../dist/touch-flight.mjs';
 
 const source=readFileSync(new URL('../dist/space.mjs',import.meta.url),'utf8');
 const stop=source.match(/^function stop\(\)\{.*\}$/m)[0];
 const handlers=source.slice(source.indexOf('const flightKeys='),source.indexOf('\nhangar();',source.indexOf('const flightKeys=')));
 function harness(){
- const events={}, documentEvents={}, stick={firstElementChild:{style:{}},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:64,height:64}}};
+ const events={}, documentEvents={}, contactEvents={}, stickEvents={}, knob={style:{}}, stick={querySelector:()=>knob,classList:{add(){},remove(){}},addEventListener(n,f){stickEvents[n]=f},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:64,height:64}}};
+ const driveStick={x:0,y:0,active:false};
+ const clearDrive=bindStick(stick,driveStick,{centered:true},{addEventListener(n,f){contactEvents[n]=f}});
  const mock={
-   stickVector,keys:new Set(),groundFireLatch:false,war:null,buttonFlightHolds:new Map(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
+   driveStick,clearDrive,clearSteer(){},clearThrottle(){},clearBrake(){},keys:new Set(),groundFireLatch:false,war:null,buttonFlightHolds:new Map(),districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
    window:{addEventListener(n,f){events[n]=f;}},
    document:{hidden:false,addEventListener(n,f){documentEvents[n]=f;}},
    audio:{resume(){},uiClick(){}},
@@ -23,7 +25,7 @@ function harness(){
    const e={key:k,target:{closest:group=>group.includes(selector)&&selector?{}:null},preventDefault(){this.defaultPrevented=true},...fields};
    events.keydown(e);return !!e.defaultPrevented;
  };
- return {mock,events,documentEvents,key,stick};
+ return {mock,events,documentEvents,key,stickEvents,contactEvents};
 }
 
 test('menus and native controls keep ordinary Space, Enter and arrow behavior',()=>{
@@ -42,15 +44,15 @@ test('menus and native controls keep ordinary Space, Enter and arrow behavior',(
 });
 
 test('blur neutralizes flight without pausing or rearming on repeat',()=>{
- const {mock,key,events,stick}=harness();
+ const {mock,key,events,stickEvents}=harness();
  key('w');
  assert.equal(mock.keys.has('w'),true);
- stick.onpointerdown({pointerId:1,clientX:32,clientY:0});
- assert.equal(mock.axis[1],-1);
+ stickEvents.pointerdown({button:0,pointerId:1,clientX:32,clientY:0});
+ assert.equal(mock.driveStick.y,-1);
  events.blur();
  assert.equal(mock.keys.size,0);
- assert.equal(mock.axis[1],0);
- assert.equal(mock.finger,null);
+ assert.equal(mock.driveStick.y,0);
+ assert.equal(mock.driveStick.active,false);
  assert.equal(mock.bridgeCount,0);
  key('w',{repeat:true});
  assert.equal(mock.keys.size,0);
@@ -63,12 +65,12 @@ test('blur neutralizes flight without pausing or rearming on repeat',()=>{
 });
 
 test('hiding still opens the Bridge, Escape still works, touch cancel ignores old pointer',()=>{
- const {mock,key,documentEvents,stick}=harness();
- stick.onpointerdown({pointerId:1,clientX:32,clientY:0});
- stick.onlostpointercapture({pointerId:2});
- assert.equal(mock.axis[1],-1);
- stick.onpointercancel({pointerId:1});
- assert.equal(mock.axis[1],0);
+ const {mock,key,documentEvents,stickEvents,contactEvents}=harness();
+ stickEvents.pointerdown({button:0,pointerId:1,clientX:32,clientY:0});
+ contactEvents.pointercancel({pointerId:2});
+ assert.equal(mock.driveStick.y,-1);
+ contactEvents.pointercancel({pointerId:1});
+ assert.equal(mock.driveStick.y,0);
  key('w');
  mock.document.hidden=true;documentEvents.visibilitychange();
  assert.equal(mock.keys.size,0);

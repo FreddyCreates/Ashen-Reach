@@ -384,3 +384,10 @@ body.world-flight #world-combat{top:calc(92px + env(safe-area-inset-top));max-wi
 body.carrier-walk #world-nav{display:none}
 @media(orientation:portrait){body.world-flight #flight-quick{width:192px;max-width:calc(100vw - 120px)}#flight-quick button{flex:0 0 60px;min-width:60px}}
 @media(orientation:landscape){body.world-flight #flight-quick{max-width:42vw;gap:4px}#flight-quick button{min-width:55px}}
+
+/* Explicit touch hit targets on WebKit/WKWebView, including nested in-app browsers. */
+body.world-flight #stick,body.world-flight #world-steer,body.ground-combat #stick,body.ground-combat #world-steer,#flight-quick button{pointer-events:auto;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stick.engaged,#world-steer.engaged{border-color:#a9ecff;background:#173a50bb} #flight-quick button.held{background:#28637b;color:white;border-color:#9ee5ff}
+#world-thrust{background:#174151dd;border-color:#94dbe6;color:#e5faff}body.carrier-walk #world-thrust{display:none}
+#flight-throttle{display:block;color:#a6e6ed;font:10px system-ui;margin-top:3px;white-space:nowrap}#feedback.flight-fault{color:#ffba97;background:#29150de8;z-index:30;padding:8px}
+@media(orientation:portrait){body.world-flight #flight-quick{width:198px;max-width:calc(100vw - 124px)}#flight-quick button{flex:0 0 61px;font-size:10px;min-height:40px}}

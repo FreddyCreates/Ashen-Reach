@@ -40,9 +40,9 @@ export function travel(s,dt,input={}){
  const strafe=input.strafe||0, magnitude=Math.max(1,Math.hypot(drive,vertical,strafe));
  // Assisted travel uses a deliberate forward-throttle ramp. Short inputs remain
  // precise; a sustained push crosses planetary-scale distances without a teleport.
- if(input.manual){s.burn=Math.max(0,Math.min(2.5,(s.burn||0)+(Math.abs(drive)>.45&&!input.brake?dt:-dt*5)))}
- const boost=input.manual&&s.cruise&&!input.tactical?Math.min(speed,240+speed*Math.pow(Math.max(0,(s.burn-.35)/2.15),2)):speed;
- const wanted=s.forward.clone().multiplyScalar(drive*boost/magnitude).addScaledVector(near?normal:up,vertical*(input.manual?Math.min(boost,near?speed:240):speed)/magnitude).addScaledVector(s.right,strafe*Math.min(speed,240)/magnitude);
+ if(input.manual){s.burn=Math.max(0,Math.min(2.5,(s.burn||0)+(Math.hypot(drive,strafe,vertical)>.45&&!input.brake?dt:-dt*5)))}
+ const boost=input.manual&&s.cruise&&!input.tactical?Math.min(speed,Math.max(240,Math.min(25000,speed*.025))+speed*Math.pow(Math.max(0,(s.burn-.35)/2.15),2)):speed;
+ const wanted=s.forward.clone().multiplyScalar(drive*boost/magnitude).addScaledVector(near?normal:up,vertical*(input.manual?boost:speed)/magnitude).addScaledVector(s.right,strafe*(input.manual?boost:Math.min(speed,240))/magnitude);
  if(input.brake)wanted.set(0,0,0);
  // Flight assist applies a finite velocity response; cruise rate compresses travel time.
  if(s.cruise||input.tactical||input.brake)s.v.lerp(wanted,1-Math.exp(-(input.brake?9:4)*dt));
@@ -118,8 +118,9 @@ function tile(b,f,u,v,w){
 let canvas,ctx,last=0,gl,buffer;
 function initRenderer(){
  canvas=document.createElement('canvas');canvas.className='navigation-display';document.body.prepend(canvas);
- gl=canvas.getContext('webgl',{antialias:true,alpha:false});
+ gl=new URLSearchParams(location.search).get('renderer')==='software'?null:canvas.getContext('webgl',{antialias:false,alpha:false});
  if(!gl){ctx=canvas.getContext('2d');return}
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const next=canvas.cloneNode(false);canvas.replaceWith(next);canvas=next;gl=null;ctx=canvas.getContext('2d')});
  const program=gl.createProgram();
  for(const [kind,source] of [[gl.VERTEX_SHADER,'attribute vec3 vertex;attribute vec3 tint;varying vec3 color;void main(){gl_Position=vec4(vertex.xy,0.,vertex.z);gl_PointSize=1.5;color=tint;}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 color;void main(){gl_FragColor=vec4(color,1.);}']]){
   const shader=gl.createShader(kind);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(program,shader)

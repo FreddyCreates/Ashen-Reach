@@ -6,11 +6,12 @@ import {encounterRange} from './world-encounter.mjs';
 import {nebulaTexture,starField} from './celestial-sky.mjs';
 import {renderSize} from './render-budget.mjs';
 let view=null,failed=false;
+const mobile=()=>matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0;
 const tmp=new T.Vector3(),up=new T.Vector3(),dir=new T.Vector3(),nose=new T.Vector3(0,0,-1);
 const starDirection=new T.Vector3(-.72,.54,.44).normalize(),frame=new T.Matrix4(),inverseFrame=new T.Matrix4(),back=new T.Vector3();
 function init(){
  const canvas=document.createElement('canvas');canvas.className='navigation-display world-orbit';canvas.setAttribute('aria-label','Open-world orbital flight');document.body.prepend(canvas);
- let gl;try{gl=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});}catch{canvas.remove();failed=true;return null}
+ let gl;try{gl=new T.WebGLRenderer({canvas,antialias:!mobile(),powerPreference:'high-performance'});}catch{canvas.remove();failed=true;return null}
  gl.autoClear=false;gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=1.15;
  const sky=new T.Scene(),local=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.1,12000),loader=new T.TextureLoader();
  sky.background=new T.Color(0x050913);local.fog=new T.FogExp2(0x101c2c,.00010);
@@ -18,8 +19,8 @@ function init(){
  const light=new T.DirectionalLight(0xffe8ce,3.25);light.position.copy(starDirection);sky.add(light,new T.HemisphereLight(0x7289ac,0x101724,.28));
  const sun=new T.DirectionalLight(0xffe4c0,3.6);sun.position.copy(starDirection);const rim=new T.DirectionalLight(0x74b7ff,1.5);rim.position.set(6,2,-5);local.add(sun,rim,new T.HemisphereLight(0xb2d0e7,0x333c4d,.86));
  const env=load('dust-lane');env.mapping=T.EquirectangularReflectionMapping;sky.background=nebulaTexture();sky.backgroundIntensity=1;local.environment=env;local.environmentIntensity=1.1;
- const stars=starField();sky.add(stars);
- const sphere=new T.SphereGeometry(1,112,72);
+ const stars=starField(mobile()?3000:5500);sky.add(stars);
+ const sphere=new T.SphereGeometry(1,mobile()?72:112,mobile()?48:72);
  const planets=Array.from({length:4},(_,i)=>{
   const group=new T.Group();const ground=new T.Mesh(sphere,new T.MeshStandardMaterial({map:load('world-'+i),bumpMap:load('relief-'+i,true),bumpScale:.035,roughness:.87,metalness:0}));
   const clouds=new T.Mesh(sphere,new T.MeshStandardMaterial({map:load('weather-'+i),transparent:true,opacity:.78,depthWrite:false,roughness:1}));clouds.scale.setScalar(1.012);
@@ -47,7 +48,7 @@ function init(){
  const flare=glowTexture(),impacts=Array.from({length:24},()=>{const sprite=new T.Sprite(new T.SpriteMaterial({map:flare,color:0xffbb67,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false}));sprite.visible=false;local.add(sprite);return{sprite,born:-Infinity,size:1};});
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();failed=true;canvas.hidden=true;});
  const rendererName=gl.getContext().getExtension('WEBGL_debug_renderer_info');
- return {canvas,gl,sky,local,camera,stars,planets,player,tender,tenderTeam:-1,dust,dustPos,models,bolts,boltMats,impacts,light,sun,impactIndex:0,encounter:null,hull:-1,ratio:0,w:0,h:0,budget:{software:/swiftshader|llvmpipe/i.test(String(rendererName&&gl.getContext().getParameter(rendererName.UNMASKED_RENDERER_WEBGL)||'')),lowPower:(navigator.hardwareConcurrency||8)<=4}};
+ return {canvas,gl,sky,local,camera,stars,planets,player,tender,tenderTeam:-1,dust,dustPos,models,bolts,boltMats,impacts,light,sun,impactIndex:0,encounter:null,hull:-1,ratio:0,w:0,h:0,budget:{software:/swiftshader|llvmpipe/i.test(String(rendererName&&gl.getContext().getParameter(rendererName.UNMASKED_RENDERER_WEBGL)||'')),lowPower:mobile()||(navigator.hardwareConcurrency||8)<=4}};
 }
 function project(v,s,out){return out.set(v.dot(s.right),v.dot(up),-v.dot(s.forward))}
 let glow;
@@ -57,7 +58,7 @@ function hull(id,detail=true,team=0){
 }
 export function drawWorldOrbit(s,g,now,cockpit=false){
  if(!s||s.alt<85000||failed||new URLSearchParams(location.search).get('renderer')==='software'){if(view)view.canvas.hidden=true;return false;}
- if(!view)view=init();if(!view)return false;
+ if(!view){try{view=init()}catch(error){console.warn('Orbital initialization fallback',error);failed=true;document.querySelector('.world-orbit')?.remove();return false}}if(!view)return false;
  const {canvas,gl,sky,local,camera,stars,planets,player,tender,dust,dustPos,models,bolts,boltMats}=view;canvas.hidden=false;
  const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),size=renderSize(w,h,devicePixelRatio||1,view.budget),ratio=size.ratio;
  if(view.w!==w||view.h!==h||view.ratio!==ratio){view.w=w;view.h=h;view.ratio=ratio;gl.setPixelRatio(1);gl.setSize(size.width,size.height,false);camera.aspect=w/h;camera.fov=w<h?72:60;camera.updateProjectionMatrix()}

@@ -88,7 +88,7 @@
 
   <div id="flight-instruments" hidden aria-label="Flight instruments">
     <div class="flight-frame-left"></div><div class="flight-frame-right"></div>
-    <div class="flight-compass"><span>VECTOR</span><b id="flight-heading">000°</b></div>
+    <div class="flight-compass"><span>VECTOR</span><b id="flight-heading">000°</b><small id="flight-throttle">NEUTRAL</small></div>
     <div class="flight-tape speed-tape"><small>VELOCITY</small><b id="flight-speed"></b><i></i></div>
     <div class="flight-tape altitude-tape"><small>CLEARANCE</small><b id="flight-alt"></b><i></i></div>
     <div id="flight-marker" class="flight-destination"><span>◇</span><b id="flight-target"></b><small id="flight-distance"></small></div>
@@ -108,7 +108,7 @@
   <div id="feedback" role="status"></div>
   <nav id="controls" aria-label="Flight controls" aria-describedby="help" tabindex="-1" hidden>
     <div id="stick" aria-label="Movement joystick"><i></i><span>THRUST / STRAFE</span></div>
-    <div id="actions"></div><div id="world-steer" aria-label="Steering joystick"><i></i><span>STEER</span></div><button id="world-fire" aria-label="Fire weapons">FIRE</button><div id="world-combat"></div><div id="flight-quick"><button id="world-drive" aria-label="Switch transit or combat drive">TRANSIT</button><button id="world-brake" aria-label="Hold to brake">BRAKE</button><button id="world-nav">NAV</button><button id="world-land">LAND</button><button id="world-carrier">CARRIER</button></div><button id="journey-tool-toggle" aria-expanded="false" aria-label="Flight systems">⋯</button>
+    <div id="actions"></div><div id="world-steer" aria-label="Steering joystick"><i></i><span>STEER</span></div><button id="world-fire" aria-label="Fire weapons">FIRE</button><div id="world-combat"></div><div id="flight-quick"><button id="world-thrust" aria-label="Hold to fly forward">THRUST ↑</button><button id="world-drive" aria-label="Switch transit or combat drive">TRANSIT</button><button id="world-brake" aria-label="Hold to brake">BRAKE</button><button id="world-nav">NAV</button><button id="world-land">LAND</button><button id="world-carrier">CARRIER</button></div><button id="journey-tool-toggle" aria-expanded="false" aria-label="Flight systems">⋯</button>
   </nav>
   <footer id="help"></footer>
   <script type="module" src="./space.mjs"></script>

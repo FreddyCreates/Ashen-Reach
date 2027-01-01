@@ -2,7 +2,7 @@ import {tenderFor,tenderStatus,requestTender,advanceTender,boardTender,walkTende
 import {fleetSortieUrl} from './campaign-sortie.mjs';
 import {createEncounter,encounterRange,stepEncounter} from './world-encounter.mjs';
 import {drawWorldOrbit} from './world-orbit-view.mjs';
-import {bindStick,combineAxis,stickVector} from './touch-flight.mjs';
+import {bindContact,bindStick,combineAxis} from './touch-flight.mjs';
 import {freightPlaytest,downloadFreightReport} from './freight-playtest.mjs';
 import {launchConvoy,convoyRaiders,maneuverRaiders,convoyTarget,hitConvoy,convoyOutcome,relaySpirit,relayGuidance} from './convoy-defense.mjs';
 import {dispatchState,loadDispatch} from './first-dispatch.mjs';
@@ -42,7 +42,7 @@ function persist(){try{localStorage.setItem(key,JSON.stringify(save))}catch{tell
 save.team??=0;
 let tick=cycle(),sector=Math.min(save.sector,frontier(tick)-1),g={impacts:[],ship:save.ship,mode:'hangar',world:world(sector,tick),x:0,z:2,bank:0,spirit:0,enemies:[],shots:[],hp:ships[save.ship].hull};
 let groundFireLatch=false;
-let keys=new Set(),axis=[0,0],finger=null,overlay=true,fire=0,recharge=0,enemyFire=1,spiritFire=0,clock=0,notice=0,page=0;
+let keys=new Set(),overlay=true,fire=0,recharge=0,enemyFire=1,spiritFire=0,clock=0,notice=0,page=0;
 
 // Initialize AI Harness and make accessible globally for AI agents
 const aiHarness = new AgentHarness(g);
@@ -56,7 +56,7 @@ function tell(msg){$('feedback').textContent=msg;notice=3.2}
 function button(label,fn,parent){
   const b=document.createElement('button');b.textContent=label;
   b.onclick=e=>{
-    audio.resume();audio.uiClick('click');fn(e);
+    try{audio.resume();audio.uiClick('click')}catch{}fn(e);
   };
   parent.append(b);return b;
 }
@@ -66,7 +66,7 @@ const isHeld=key=>{
  for(const b of buttonFlightHolds.keys())if(b.dataset.flightKey===key)return true;
  return false;
 };
-function stop(){groundFireLatch=false;if(typeof clearSteer==='function')clearSteer();if(document.pointerLockElement)document.exitPointerLock?.();keys.clear();buttonFlightHolds.clear();axis=[0,0];finger=null;const s=$('stick');if(s&&s.firstElementChild)s.firstElementChild.style.transform=''}
+function stop(){groundFireLatch=false;clearDrive();clearSteer();clearThrottle();clearBrake();if(document.pointerLockElement)document.exitPointerLock?.();keys.clear();buttonFlightHolds.clear()}
 let focusPending=false;
 function focusAfterTransition(){
  const active=document.activeElement;
@@ -186,12 +186,12 @@ function launch(){
   if(!restored){g.journey.tactical=false;g.journey.cruise=true;g.journey.aim=false;}
   if(!restored&&restoreHarbor(g.journey,planetaryBerth(g.journey.body),ledger.harbor,g.ship))g.journey.alt=g.journey.p.distanceTo(g.journey.body.center)-g.journey.body.r-relief(g.journey.body,g.journey.p.clone().sub(g.journey.body.center).normalize());
  }
- audio.warpJump();
+ try{audio.warpJump()}catch{}
  g.journey.team=save.team;
  if(g.journey.alt>85000&&!g.journey.encounter){
   const staging=newJourney(sector);staging.p.x-=3800;g.journey.encounter=createEncounter(staging);
  }
- g.mode='journey';unpause();tell('Hold forward to accelerate into transit. Right stick steers; brake to stop.');
+ g.mode='journey';unpause();tell('Drag left stick up or hold THRUST to travel. Right stick steers; BRAKE stops.');
  comms.say('Astra [Navigator]', `Free flight initiated in ${g.world.name} orbit. Standing by on sensors.`, 'normal', 'flight');
 }
 function selectDestination(){
@@ -835,7 +835,7 @@ window.addEventListener('ai-action-summon', ()=>{ if(!overlay)summon(); });
 
 function update(dt){
  clock+=dt;notice-=dt;
- if(notice<=0&&$('feedback').textContent)$('feedback').textContent='';
+ if(notice<=0&&$('feedback').textContent&&!$('feedback').classList.contains('flight-fault'))$('feedback').textContent='';
  const now=cycle();if(now!==tick){tick=now;g.world=world(sector,tick)}
  
  // Step AI agent harness & comms checks
@@ -843,20 +843,21 @@ function update(dt){
  aiHarness.updateAutopilot(dt);
 
  if(overlay){if(war&&g.mode==='surface')war.step(g.expedition,{cancelFire:true},performance.now(),dt);return}
- const x=axis[0]+Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft')),
-       z=axis[1]+Number(keys.has('s')||keys.has('arrowdown'))-Number(keys.has('w')||keys.has('arrowup')),
+ const x=combineAxis(driveStick.x,Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))),
+       z=combineAxis(driveStick.y,Number(keys.has('s')||keys.has('arrowdown'))-Number(isHeld('w')||keys.has('arrowup')||throttleHeld)),
        mag=Math.max(1,Math.hypot(x,z)),speed=g.mode==='deck'?3.8:ships[g.ship].speed;
 
  // Audio engine hum update
- const throttleRatio = Math.abs(z);
- audio.updateEngine(throttleRatio, g.mode==='journey'?(g.journey?.v.length()||0)/10000:0.3, g.mode==='journey'&&g.journey?.cruise);
+ const throttleRatio = Math.min(1,Math.abs(z));
+ // Audio is optional: a suspended/interrupted mobile AudioContext must never stop flight.
+ try{audio.updateEngine(throttleRatio,g.mode==='journey'?Math.min(4,(g.journey?.v.length()||0)/10000):0.3,g.mode==='journey'&&g.journey?.cruise)}catch{ /* Audio interruption is nonfatal. */ }
 
- if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):combineAxis(finger!==null?0:x/mag,steer.x);war.step(g.expedition,{turn,drive:-z/mag,strafe:locked||finger!==null?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},performance.now(),dt);groundFireLatch=false;if(sendAim)warMouseTurn-=turn;return}
- if(g.mode==='surface'){const locked=!!document.pointerLockElement,turn=locked?Math.max(-1,Math.min(1,warMouseTurn)):combineAxis(finger!==null?0:x/mag,steer.x);stepExpedition(g.expedition,{turn,drive:-z/mag,strafe:locked||finger!==null?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},dt,ledger);groundFireLatch=false;if(locked)warMouseTurn-=turn*dt/.125;if(Math.abs(warMouseTurn)<.001)warMouseTurn=0;if(g.expedition.hp<=0)boardSurface();return}
- if(g.mode==='carrier'){walkTender(g.carrierWalk,dt,{turn:combineAxis(finger!==null?0:x/mag,steer.x),drive:-z/mag,strafe:finger!==null?x/mag:0});return}
+ if(g.mode==='surface'&&war){const locked=!!document.pointerLockElement;const sendAim=locked&&!war.busy&&!war.pending&&performance.now()>=war.next;const turn=locked?(sendAim?Math.max(-1,Math.min(1,warMouseTurn)):0):combineAxis(driveStick.active?0:x/mag,steer.x);war.step(g.expedition,{turn,drive:-z/mag,strafe:locked||driveStick.active?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},performance.now(),dt);groundFireLatch=false;if(sendAim)warMouseTurn-=turn;return}
+ if(g.mode==='surface'){const locked=!!document.pointerLockElement,turn=locked?Math.max(-1,Math.min(1,warMouseTurn)):combineAxis(driveStick.active?0:x/mag,steer.x);stepExpedition(g.expedition,{turn,drive:-z/mag,strafe:locked||driveStick.active?x/mag:0,sprint:keys.has('shift'),fire:groundFireLatch||isHeld(' ')||isHeld('fire')},dt,ledger);groundFireLatch=false;if(locked)warMouseTurn-=turn*dt/.125;if(Math.abs(warMouseTurn)<.001)warMouseTurn=0;if(g.expedition.hp<=0)boardSurface();return}
+ if(g.mode==='carrier'){walkTender(g.carrierWalk,dt,{turn:combineAxis(driveStick.active?0:x/mag,steer.x),drive:-z/mag,strafe:driveStick.active?x/mag:0});return}
  if(g.mode==='journey'){
-  const s=g.journey,turn=combineAxis(finger!==null?0:x/mag,steer.x),pitch=combineAxis(Number(isHeld('i'))-Number(isHeld('k')),-steer.y),near=s.alt<10000;
-  const manual={turn,drive:-z/mag,strafe:finger!==null?x/mag:0,pitch:near?0:pitch,lift:combineAxis(Number(isHeld('u'))-Number(isHeld('j')),near?pitch:0),brake:isHeld('brake')||isHeld('b')};
+  const s=g.journey,turn=combineAxis(driveStick.active?0:x/mag,steer.x),pitch=combineAxis(Number(isHeld('i'))-Number(isHeld('k')),-steer.y),near=s.alt<10000;
+  const manual={turn,drive:-z/mag,strafe:driveStick.active?x/mag:0,pitch:near?0:pitch,lift:combineAxis(Number(isHeld('u'))-Number(isHeld('j')),near?pitch:0),brake:brakeHeld||isHeld('brake')||isHeld('b')};
   if(turn||pitch||manual.strafe||manual.lift)s.aim=false;
   if(Object.values(manual).some(Boolean)){
    if(ledger.harbor){const result=releaseBerth();if(result.status==='rejected'){stop();tell(result.message);return}}
@@ -1009,15 +1010,17 @@ document.addEventListener('mousemove',e=>{if(document.pointerLockElement&&g.mode
 document.addEventListener('mousedown',e=>{if(document.pointerLockElement&&g.mode==='surface'&&e.button===0&&!overlay){keys.add('fire');groundFireLatch=true}});
 document.addEventListener('mouseup',e=>{if(e.button===0)keys.delete('fire')});
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement){warMouseTurn=0;keys.delete('fire')}});
-const steer={x:0,y:0},clearSteer=bindStick($('world-steer'),steer);
+const driveStick={x:0,y:0,active:false},steer={x:0,y:0,active:false};
+const clearDrive=bindStick($('stick'),driveStick,{centered:true,onStart:()=>{try{audio.resume()}catch{}}});
+const clearSteer=bindStick($('world-steer'),steer);
+let throttleHeld=false,brakeHeld=false;
+const clearThrottle=bindContact($('world-thrust'),{start:()=>{throttleHeld=true;$('world-thrust').classList.add('held')},end:()=>{throttleHeld=false;$('world-thrust').classList.remove('held')}});
+const clearBrake=bindContact($('world-brake'),{start:()=>{brakeHeld=true;$('world-brake').classList.add('held')},end:()=>{brakeHeld=false;$('world-brake').classList.remove('held')}});
 $('journey-tool-toggle').onclick=()=>{const open=!document.body.classList.contains('journey-tools-open');document.body.classList.toggle('journey-tools-open',open);$('journey-tool-toggle').setAttribute('aria-expanded',String(open));stop()};
 $('world-drive').onclick=toggleDrive;
 $('world-land').onclick=landMenu;
 $('world-nav').onclick=selectDestination;
 $('world-carrier').onclick=()=>g.mode==='carrier'?leaveCarrier():carrierMenu();
-const brakeButton=$('world-brake');
-brakeButton.onpointerdown=e=>{e.preventDefault();brakeButton.setPointerCapture(e.pointerId);keys.add('brake')};
-brakeButton.onpointerup=brakeButton.onpointercancel=brakeButton.onlostpointercapture=()=>keys.delete('brake');
 const worldFire=$('world-fire');
 // A press is a shot request, not a transient frame-level hold. Touchscreens
 // may dispatch both touch and pointer events; only the first begins the hold.
@@ -1074,19 +1077,19 @@ document.addEventListener('visibilitychange',()=>{
   stop();
   if(!overlay&&!districtOpen)bridge();
 });
-const stick=$('stick');
-function aim(e){
-  if(e.pointerId!==finger)return;
-  const b=stick.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2,r=Math.min(b.width,b.height)*.36;
-  const v=stickVector(x,y,r);axis=[v.x,v.y];
-  stick.firstElementChild.style.transform='translate('+axis[0]*r+'px,'+axis[1]*r+'px)'
-}
-stick.onpointerdown=e=>{e.preventDefault?.();audio.resume();if(finger!==null)return;finger=e.pointerId;stick.setPointerCapture(finger);aim(e)};
-stick.onpointermove=aim;
-stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(finger!==e.pointerId)return;finger=null;axis=[0,0];stick.firstElementChild.style.transform=''};
 
 hangar();
-let previous=performance.now(),hud='';
+let previous=performance.now(),hud='',lastRender=-Infinity;
+const touchDevice=matchMedia('(any-pointer:coarse)').matches||navigator.maxTouchPoints>0;
+let simulationFailed=false;
+function simulate(now){
+ const elapsed=Math.max(0,Math.min(.5,(now-previous)/1000));previous=now;
+ if(simulationFailed||document.hidden)return;
+ try{if(g.mode==='journey'||g.mode==='carrier'){let remain=elapsed;while(remain>1e-6){const dt=Math.min(.025,remain);update(dt);remain-=dt}}else update(Math.min(.05,elapsed))}
+ catch(error){simulationFailed=true;stop();console.error('Flight simulation stopped',error);tell('Flight system stopped. Reload to recover.');$('feedback').classList.add('flight-fault');}
+}
+// Timers update the physical state even when the GPU presents fewer frames.
+setInterval(()=>simulate(performance.now()),25);
 function label(id,value){const el=$(id);if(el&&el.textContent!==value)el.textContent=value}
 
 let physicalCockpit=false,worldReady=false;
@@ -1111,7 +1114,8 @@ function updateFlightInstruments(){
  label('flight-target',port?(port.name+' '+port.id).toUpperCase():tender?tender.name.toUpperCase():s.target.name.toUpperCase());
  const distance=Math.max(0,bearing.length()-(port||tender?0:s.target.r));
  label('flight-distance',distance<1000?format(distance)+' m':format(distance/1000)+' km');
- label('flight-drive',s.cruise?'CRUISE':s.tactical?'COMBAT DRIVE':'NEWTONIAN');
+ label('flight-drive',s.cruise?'TRANSIT':s.tactical?'COMBAT DRIVE':'NEWTONIAN');
+ label('flight-throttle',brakeHeld||keys.has('b')?'BRAKING':throttleHeld||keys.has('w')||keys.has('arrowup')||driveStick.y<-.12?'THRUST '+Math.round(100*Math.min(1,throttleHeld||keys.has('w')||keys.has('arrowup')?1:-driveStick.y))+'%':driveStick.y>.12?'REVERSE '+Math.round(100*driveStick.y)+'%':Math.abs(driveStick.x)>.12?'STRAFING':'NEUTRAL');
  label('flight-hull',Math.round(100*Math.max(0,g.hp)/ships[g.ship].hull)+'%');
  const mark=$('flight-marker');
  if(mark){
@@ -1164,8 +1168,9 @@ function updateCockpitHUD(){
 function groundMagazine(s){const w=expeditionWeapon(s,ledger);return w.name.toUpperCase()+' '+(w.reloadMs>0?'RECHARGING':w.charge+'/'+w.capacity)}
 function frame(now){
   freightQA?.frame(now,!document.hidden&&!overlay&&g.mode==='journey'&&g.journey.body.id===1&&g.journey.harborApproach);
-  const elapsed=Math.max(0,Math.min(.2,(now-previous)/1000));previous=now;
-  if(g.mode==='journey'||g.mode==='carrier'){let remain=elapsed;while(remain>0){const dt=Math.min(.025,remain);update(dt);remain-=dt}}else update(Math.min(.05,elapsed));
+  requestAnimationFrame(frame);
+  if(touchDevice&&now-lastRender<32)return;lastRender=now;
+  try{
   g.canLook=!overlay||g.mode==='hangar';
   if(!districtOpen){
     const orbit=drawWorldOrbit(g.mode==='carrier'?tenderEye(g.journey,g.carrierWalk):g.mode==='journey'?g.journey:null,g,now,cameraMode==='cockpit');
@@ -1205,6 +1210,6 @@ function frame(now){
   if(g.mode==='journey'&&!overlay){const e=g.journey.encounter;$('world-combat').textContent=encounterRange(e,g.journey)<14000?'FLEET CONTACT · '+'Lantern '+e.units.filter(u=>u.team===0&&u.hp>0).length+' / Ember '+e.units.filter(u=>u.team===1&&u.hp>0).length+' · '+(g.journey.team?'Ember':'Lantern')+' pilot · '+e.kills+' kills':'';}
 
   if(!worldReady){worldReady=true;window.dispatchEvent(new Event('ashen-world-ready'));}
-  requestAnimationFrame(frame)
+  }catch(error){console.error('Flight display failed',error);$('feedback').textContent='Display error. Reload in compatibility mode if this continues.';$('feedback').classList.add('flight-fault')}
 }
 requestAnimationFrame(frame);

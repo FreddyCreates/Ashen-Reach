@@ -34,23 +34,40 @@ try {
   assert.ok(p,text);await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  }
  async function boot(width,height){
-  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:3,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
   await cdp('Page.navigate',{url:address+'/'});
   await wait(()=>evaluate("document.querySelector('#boot-screen').hidden&&[...document.querySelectorAll('#choices button')].some(b=>b.textContent==='Launch into open space')"),30000);
   await choice('Launch into open space');await wait(()=>evaluate("document.body.classList.contains('world-flight')&&!!document.querySelector('.world-orbit:not([hidden])')"),60000);
  }
- async function holdStick(dx,dy,ms){
-  const p=await evaluate("(()=>{const r=document.querySelector('#stick').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:Math.min(r.width,r.height)*.36}})()");
+ async function holdStick(dx,dy,ms,selector='#stick'){
+  const p=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:Math.min(r.width,r.height)*.36}})()`);
   await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:p.x,y:p.y}]});
   await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+p.r*dx,y:p.y+p.r*dy}]});
   await sleep(ms);await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  }
  await boot(390,844);
  const before=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
+ // Test the direct hold UI first (finger never drags away from its button).
+ const thrust=await evaluate("(()=>{const r=document.querySelector('#world-thrust').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+ await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[thrust]});
+ await wait(()=>evaluate("document.querySelector('#flight-throttle').textContent==='THRUST 100%'&&document.querySelector('#flight-speed').textContent!=='0 m/s'"),20000);
+ await sleep(1400);await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await wait(()=>evaluate("document.querySelector('#flight-throttle').textContent==='NEUTRAL'"));
+ const direct=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");assert.ok(direct<before-1,'hold THRUST physically travels '+before+' -> '+direct);console.log('Direct hold thrust changed clearance:',before,'->',direct);
  await holdStick(0,-1.2,6500);
  const after=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
  assert.ok(after<before-100,'actual radial travel '+before+' -> '+after+' km');
  await capture('mobile-transit-portrait');console.log('Touch transit changed clearance:',before,'->',after);
+ // Exercise native touch on the normal page even if pointer capture is
+ // unavailable or the embedded browser omits pointer events on joysticks.
+ await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`Element.prototype.setPointerCapture=function(){throw new DOMException('capture denied','InvalidStateError')};window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&e.target.closest('#stick,#world-steer,#world-thrust,#world-brake'))e.stopImmediatePropagation()},true)`});
+ await boot(390,844);
+ const noCapture=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
+ await holdStick(0,-1.2,3500);
+ const noCaptureAfter=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
+ assert.ok(noCaptureAfter<noCapture-5,'native touch thrust with pointer capture disabled');
+ console.log('Touch-only/capture-denied change:',noCapture,'->',noCaptureAfter);
+ await capture('mobile-touch-without-capture');
  // Fresh entry from the normal hangar preserves no stale flight input.
  await boot(844,390);
  await tap('#world-carrier');await wait(()=>evaluate("document.querySelector('#heading').textContent.includes('Dawn Harbor')"));await choice('Request carrier landing');
