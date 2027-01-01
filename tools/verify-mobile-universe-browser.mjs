@@ -81,7 +81,7 @@ try {
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-board');
  // Walk to the aft hatch, enter the enclosed carrier corridor, use the bridge
  // console, and return through the same hatch without teleporting.
- await holdStick(0,1.2,19500);
+ await holdStick(0,-1.2,19500);
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
  await tap('#journey-tool-toggle');await action('Enter carrier interior');
  await wait(()=>evaluate("document.body.classList.contains('carrier-interior')"));await capture('mobile-carrier-interior');
