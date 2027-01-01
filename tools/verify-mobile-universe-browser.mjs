@@ -100,9 +100,9 @@ try {
  // The parked hull occupies the center of the deck. Strafe around its 4 m
  // collision radius before walking aft, then re-center at the hatch.
  await holdStickRepeated(1.2,0,1800);
- // 18.2 s reaches the -104 m hatch from the z=6 boarding mark without
+ // 18.7 s reaches the -104 m hatch from the z=6 boarding mark without
  // overshooting the range-gated interaction envelope.
- await holdStickRepeated(0,-1.2,18200);
+ await holdStickRepeated(0,-1.2,18700);
  await holdStickRepeated(-1.2,0,1800);
  console.log('Deck aft walk HUD:',await evaluate("document.querySelector('#hud').textContent"));
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
