@@ -1,0 +1,68 @@
+// Normal mobile UI: physically steer, land on carrier, walk and reboard.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,writeFile,mkdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const dir=await mkdtemp(join(tmpdir(),'ashen-chrome-'));
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--use-angle=swiftshader','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:'ignore'});
+let server,ws;
+async function wait(fn,ms=30000){const end=Date.now()+ms;while(Date.now()<end){try{const x=await fn();if(x)return x}catch{}await sleep(150)}throw Error('Condition timed out')}
+try {
+ const port=(await wait(()=>readFile(join(dir,'DevToolsActivePort'),'utf8'))).split('\n')[0];
+ const page=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
+ ws=new WebSocket(page.webSocketDebuggerUrl);
+ await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true})});
+ let serial=0;const pending=new Map(),errors=[];
+ ws.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const cb=pending.get(m.id);if(cb){pending.delete(m.id);m.error?cb.reject(Error(m.error.message)):cb.resolve(m.result)}}else if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)});
+ const cdp=(method,params={})=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+ const evaluate=async expression=>{const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.text);return r.result.value};
+ await cdp('Runtime.enable');await cdp('Page.enable');
+ server=spawn(process.execPath,['server/local.mjs'],{env:{...process.env,HOST:'127.0.0.1',PORT:'0',ASHEN_MULTIPLAYER:'1',STATE_DIR:join(dir,'state')},stdio:['ignore','pipe','inherit']});
+ const address=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('Server not ready')),10000);server.stdout.on('data',d=>{const m=String(d).match(/http:\/\/127\.0\.0\.1:\d+/);if(m){clearTimeout(timer);resolve(m[0])}});server.once('exit',()=>{clearTimeout(timer);reject(Error('Server exited'))})});
+ await mkdir('qa-output',{recursive:true});
+
+ const capture=async name=>{const im=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('qa-output/'+name+'.png',Buffer.from(im.data,'base64'))};
+ async function tap(sel){
+  const p=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  assert.ok(p,sel);await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }
+ // Buttons in the hangar include nested hull/launch rows; use text-based hit-test.
+ async function choice(text){
+  const p=await evaluate(`(()=>{const e=[...document.querySelectorAll('#choices button')].find(b=>b.textContent.includes(${JSON.stringify(text)}));if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+  assert.ok(p,text);await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[p]});await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }
+ async function boot(width,height){
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});await cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
+  await cdp('Page.navigate',{url:address+'/'});
+  await wait(()=>evaluate("document.querySelector('#boot-screen').hidden&&[...document.querySelectorAll('#choices button')].some(b=>b.textContent==='Launch into open space')"),30000);
+  await choice('Launch into open space');await wait(()=>evaluate("document.body.classList.contains('world-flight')&&!!document.querySelector('.world-orbit:not([hidden])')"),60000);
+ }
+ async function holdStick(dx,dy,ms){
+  const p=await evaluate("(()=>{const r=document.querySelector('#stick').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:Math.min(r.width,r.height)*.36}})()");
+  await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:p.x,y:p.y}]});
+  await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+p.r*dx,y:p.y+p.r*dy}]});
+  await sleep(ms);await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }
+ await boot(390,844);
+ const before=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
+ await holdStick(0,-1.2,6500);
+ const after=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
+ assert.ok(after<before-100,'actual radial travel '+before+' -> '+after+' km');
+ await capture('mobile-transit-portrait');console.log('Touch transit changed clearance:',before,'->',after);
+ // Fresh entry from the normal hangar preserves no stale flight input.
+ await boot(844,390);
+ await tap('#world-carrier');await wait(()=>evaluate("document.querySelector('#heading').textContent.includes('Dawn Harbor')"));await choice('Request carrier landing');
+ // The display distance becomes metres as the assisted trajectory closes.
+ await wait(()=>evaluate("document.querySelector('#panel').hidden&&document.querySelector('#flight-distance').textContent.match(/^([0-7]) m$/)&&document.querySelector('#flight-speed').textContent==='0 m/s'"),150000);
+ await tap('#world-carrier');await wait(()=>evaluate("[...document.querySelectorAll('#choices button')].some(b=>b.textContent.startsWith('Board Lantern'))"));await choice('Board Lantern');
+ await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-board');
+ await holdStick(1.2,0,4500);
+ await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/(\d+) m to parked ship/)?.[1])>9"),20000);
+ await tap('#world-carrier');assert.ok(await evaluate("document.body.classList.contains('carrier-walk')"));
+ await holdStick(-1.2,0,4500);
+ await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/(\d+) m to parked ship/)?.[1])<=9"),20000);
+ await tap('#world-carrier');await wait(()=>evaluate("!document.body.classList.contains('carrier-walk')&&document.body.classList.contains('world-flight')"));
+ await capture('mobile-carrier-return');assert.deepEqual(errors,[]);console.log('Carrier approach, physical deck walk, range-gated reboarding passed.');
+}finally{ws?.close();server?.kill();chrome.kill();await sleep(300);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{})}

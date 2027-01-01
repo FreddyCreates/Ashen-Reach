@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {stickVector} from '../dist/touch-flight.mjs';
 
 const source=readFileSync(new URL('../dist/space.mjs',import.meta.url),'utf8');
 const stop=source.match(/^function stop\(\)\{.*\}$/m)[0];
@@ -9,7 +10,7 @@ const handlers=source.slice(source.indexOf('const flightKeys='),source.indexOf('
 function harness(){
  const events={}, documentEvents={}, stick={firstElementChild:{style:{}},setPointerCapture(){},getBoundingClientRect(){return {left:0,top:0,width:64,height:64}}};
  const mock={
-   keys:new Set(),groundFireLatch:false,war:null,buttonFlightHolds:new Map(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
+   stickVector,keys:new Set(),groundFireLatch:false,war:null,buttonFlightHolds:new Map(),axis:[0,0],finger:null,districtOpen:false,overlay:false,bridgeCount:0,interactCount:0,
    window:{addEventListener(n,f){events[n]=f;}},
    document:{hidden:false,addEventListener(n,f){documentEvents[n]=f;}},
    audio:{resume(){},uiClick(){}},

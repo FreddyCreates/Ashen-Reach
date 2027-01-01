@@ -27,7 +27,7 @@ export function harborStatus(p,s){
 }
 export function requestApproach(s,p){
  if(!p||s.body.id!==p.body)return false;
- s.harborApproach=true;s.aim=false;s.cruise=true;return true;
+ s.harborApproach=true;s.tenderApproach=false;s.tenderStage=null;s.navTender=null;s.aim=false;s.cruise=true;return true;
 }
 // Bounded assisted flight: move through the existing physical pose, never jump to a berth.
 // High-altitude route climbs above terrain before traversing the spherical surface.
