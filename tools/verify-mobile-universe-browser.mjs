@@ -97,7 +97,11 @@ try {
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-board');
  // Walk to the aft hatch, enter the enclosed carrier corridor, use the bridge
  // console, and return through the same hatch without teleporting.
+ // The parked hull occupies the center of the deck. Strafe around its 4 m
+ // collision radius before walking aft, then re-center at the hatch.
+ await holdStickRepeated(1.2,0,1800);
  await holdStickRepeated(0,-1.2,19500);
+ await holdStickRepeated(-1.2,0,1800);
  console.log('Deck aft walk HUD:',await evaluate("document.querySelector('#hud').textContent"));
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
  await tap('#journey-tool-toggle');await action('Enter carrier interior');
