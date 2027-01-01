@@ -111,7 +111,7 @@ try {
  // Interior forward is negative Z: walk from the aft hatch to the bridge.
  await holdStick(0,-1.2,5200);await tap('#journey-tool-toggle');await action('Bridge console');
  await wait(()=>evaluate("document.querySelector('#feedback').textContent.includes('Bridge console online')"));
- await holdStick(0,-1.2,5200);await tap('#journey-tool-toggle');await action('Exit to flight deck');
+ await holdStick(0,1.2,5200);await tap('#journey-tool-toggle');await action('Exit to flight deck');
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-interior-return');
  console.log('Carrier interior hatch, bridge console, and return path passed.');
  await holdStick(1.2,0,4500);console.log('Deck walk outward:',await evaluate("document.querySelector('#hud').textContent"));await capture('mobile-carrier-walk');
