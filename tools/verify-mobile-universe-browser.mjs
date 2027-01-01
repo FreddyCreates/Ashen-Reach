@@ -58,11 +58,11 @@ try {
  await wait(()=>evaluate("document.querySelector('#panel').hidden&&document.querySelector('#flight-distance').textContent.match(/^([0-7]) m$/)&&document.querySelector('#flight-speed').textContent==='0 m/s'"),150000);
  await tap('#world-carrier');await wait(()=>evaluate("[...document.querySelectorAll('#choices button')].some(b=>b.textContent.startsWith('Board Lantern'))"));await choice('Board Lantern');
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-board');
- await holdStick(1.2,0,4500);
- await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/(\d+) m to parked ship/)?.[1])>9"),20000);
+ await holdStick(1.2,0,4500);console.log('Deck walk outward:',await evaluate("document.querySelector('#hud').textContent"));await capture('mobile-carrier-walk');
+ await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>9"),20000);
  await tap('#world-carrier');assert.ok(await evaluate("document.body.classList.contains('carrier-walk')"));
- await holdStick(-1.2,0,4500);
- await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/(\d+) m to parked ship/)?.[1])<=9"),20000);
+ await holdStick(-1.2,0,4500);console.log('Deck walk return:',await evaluate("document.querySelector('#hud').textContent"));
+ await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])<=9"),20000);
  await tap('#world-carrier');await wait(()=>evaluate("!document.body.classList.contains('carrier-walk')&&document.body.classList.contains('world-flight')"));
  await capture('mobile-carrier-return');assert.deepEqual(errors,[]);console.log('Carrier approach, physical deck walk, range-gated reboarding passed.');
 }finally{ws?.close();server?.kill();chrome.kill();await sleep(300);await rm(dir,{recursive:true,force:true,maxRetries:3}).catch(()=>{})}
