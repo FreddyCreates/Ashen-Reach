@@ -55,6 +55,16 @@ try {
   await sleep(ms);
   await cdp('Input.dispatchKeyEvent',{type:'keyUp',key,code:'Key'+upper,windowsVirtualKeyCode:upper.charCodeAt(0),nativeVirtualKeyCode:upper.charCodeAt(0)});
  }
+ async function holdStickRepeated(dx,dy,ms,selector='#stick'){
+  const p=await evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,r:Math.min(r.width,r.height)*.36}})()`);
+  await cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:p.x,y:p.y}]});
+  const end=Date.now()+ms;
+  while(Date.now()<end){
+   await cdp('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:p.x+p.r*dx,y:p.y+p.r*dy}]});
+   await sleep(100);
+  }
+  await cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }
  await boot(390,844);
  const before=await evaluate("Number(document.querySelector('#flight-alt').textContent.replace(/[^0-9]/g,''))");
  // Test the direct hold UI first (finger never drags away from its button).
@@ -87,7 +97,7 @@ try {
  await wait(()=>evaluate("document.body.classList.contains('carrier-walk')"));await capture('mobile-carrier-board');
  // Walk to the aft hatch, enter the enclosed carrier corridor, use the bridge
  // console, and return through the same hatch without teleporting.
- await holdKey('w',19500);
+ await holdStickRepeated(0,-1.2,19500);
  console.log('Deck aft walk HUD:',await evaluate("document.querySelector('#hud').textContent"));
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>100"),20000);
  await tap('#journey-tool-toggle');await action('Enter carrier interior');
