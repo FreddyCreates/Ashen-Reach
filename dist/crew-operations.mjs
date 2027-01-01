@@ -19,7 +19,7 @@ export function assignLanding(crew,journey,hull,destination){
  boardNavigator(crew,hull);
  crew.duty='helm';
  crew.flightOrder={world:destination,hull,stage:'depart',elapsed:0};
- journey.target=target;journey.cruise=true;journey.aim=true;
+ journey.target=target;journey.cruise=true;journey.aim=true;journey.navTender=null;journey.tenderApproach=false;journey.tenderStage=null;journey.harborApproach=false;journey.tactical=false;
  checkpoint(crew,journey);
 }
 export function checkpoint(crew,journey){

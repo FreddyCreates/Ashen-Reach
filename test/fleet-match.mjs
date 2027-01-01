@@ -58,3 +58,48 @@ test('contesting the relay interrupts the capital ship charge', () => {
   for(let i=0;i<61;i++) tick(game,.05);
   assert.ok(game.shots.some(b => b.capital && b.team === 0));
 });
+
+ test('dense fleet sectors have unique spawn slots and real combat',()=>{
+  const game=match(24);assert.equal(game.ships.length,24);expand(game);
+  assert.equal(game.ships.length,48);assert.equal(new Set(game.ships.map(s=>s.x+','+s.y)).size,48);
+  assert.equal(game.ships.filter(s=>s.homeSector===1).length,24);
+  game.stage='battle';for(let i=0;i<500;i++)tick(game,.05);
+  assert.ok(game.ships.some(s=>s.kills>0));assert.ok(game.ships.every(s=>Number.isFinite(s.x+s.y+s.hp)));
+ });
+
+import {frontPlan,frontSummary,sectorOf} from '../server/fleet-match.mjs';
+test('host can seed balanced AI fronts up to the exact 2,000-ship limit',()=>{
+ for(const density of [6,12,24]){
+  for(const front of [1,4,12,'max']){
+   const g=match(density,'armada',front);
+   const count=front==='max'?capacity:density*front;
+   assert.equal(g.ships.length,count);
+   assert.equal(g.relays.length,Math.ceil(count/density));
+   assert.equal(g.capitals.length,g.relays.length*2);
+   assert.equal(g.ships.filter(s=>s.team===0).length,count/2);
+   assert.equal(new Set(g.ships.map(s=>s.x+','+s.y)).size,count);
+   assert.ok(g.ships.every(s=>s.bot&&sectorOf(s)===s.homeSector));
+   assert.equal(frontSummary(g).reduce((n,r)=>n+r[3]+r[4],0),count);
+   if(front==='max'){
+    const sectors=g.relays.length;expand(g);assert.equal(g.relays.length,sectors);
+   }
+  }
+ }
+ assert.deepEqual(frontPlan(999,'untrusted'),{density:6,combatants:6});
+});
+test('front overview counts living ships once, reports relay control and a distant controlled relay advances global score',()=>{
+ const g=match(12,'armada',4);
+ g.stage='battle';
+ for(const s of g.ships){s.bot=false;s.input=null;}
+ const far=g.ships.find(s=>s.homeSector===3&&s.team===0);
+ Object.assign(far,{x:g.relays[3].x,y:g.relays[3].y});
+ const moved=g.ships[0];moved.y=540;
+ g.ships[1].hp=0;
+ tick(g,.05);
+ const front=frontSummary(g);
+ assert.deepEqual(front[0].slice(3),[5,5]);
+ assert.deepEqual(front[1].slice(3),[7,6]);
+ assert.equal(front[3][2],0);
+ assert.ok(g.score[0]>0,'distant relay contributes to the same battle score');
+ assert.equal(front.reduce((sum,row)=>sum+row[3]+row[4],0),47);
+});

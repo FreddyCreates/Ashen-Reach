@@ -1,4 +1,5 @@
 import {cycle, epoch, frontier, world} from './universe.mjs';
+import {receiveRepairParts,repairCampaign,repairDemand} from './war-campaign.mjs';
 
 export const trafficInterval = 30_000;
 export const trafficSchema = 1;
@@ -68,8 +69,13 @@ function chooseRoute(state,pilot,profile){
   if(profile.goods){
     const good=profile.goods;
     const here=state.markets[pilot.position.world];
+    if(good==='parts'&&repairDemand(state.campaign,pilot.position.world,here.stock.parts)>0){
+      const supplier=options.slice().sort((a,b)=>state.markets[b].stock.parts-state.markets[a].stock.parts||a-b)[0];
+      return supplier==null?null:{to:supplier,cargo:null,intent:'restock'};
+    }
     const quantity=Math.min(5,Math.max(0,here.stock[good]-5));
-    const ranked=options.map(to=>({to,need:Math.max(0,23-state.markets[to].stock[good])}))
+    const strategic=good==='parts'&&options.some(to=>repairDemand(state.campaign,to,state.markets[to].stock.parts)>0);
+    const ranked=options.map(to=>({to,need:strategic?repairDemand(state.campaign,to,state.markets[to].stock.parts):Math.max(0,23-state.markets[to].stock[good])}))
       .sort((a,b)=>b.need-a.need||a.to-b.to);
     if(quantity&&ranked[0].need>=2)
       return {to:ranked[0].to,cargo:{good,units:Math.min(quantity,ranked[0].need)},intent:'deliver'};
@@ -91,7 +97,8 @@ function step(state){
       pilot.position={phase:'dock',world:pos.to,readyAt:state.tick+1};
       pilot.visits[pos.to]=(pilot.visits[pos.to]??0)+1;
       if(pos.cargo){
-        state.markets[pos.to].stock[pos.cargo.good]+=pos.cargo.units;
+        const reserved=pos.cargo.good==='parts'?receiveRepairParts(state.campaign,pos.to,pos.cargo.units):0;
+        state.markets[pos.to].stock[pos.cargo.good]+=pos.cargo.units-reserved;
         pilot.delivered+=pos.cargo.units;
         addEvent(state,pilot,'delivered',{from:pos.from,to:pos.to,cargo:pos.cargo});
       }else{
@@ -108,6 +115,7 @@ function step(state){
       addEvent(state,pilot,'departed',{from:pos.world,to:route.to,cargo:route.cargo,intent:route.intent});
     }
   }
+  repairCampaign(state.campaign,state.markets);
 }
 
 export function newTraffic(targetTick=trafficTick()){

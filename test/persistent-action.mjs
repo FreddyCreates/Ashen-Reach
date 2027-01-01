@@ -19,3 +19,12 @@ test('move and fire in one sequenced action; cooldown does not cancel movement',
  const r2=command(s,'a',{seq:2,type:'input',drive:1,turn:0,fire:true},100125);
  assert.equal(r2.ok,true);assert.equal(b.hp,82);assert.ok(a.z< -1.5);
 });
+
+test('hosted faction AI moves, aims and damages through the same weapon path',()=>{
+ const s=newUniverse();seedPatrols(s,100000);enlist(s,'pilot','Wakekeepers');
+ const npc=s.players['npc-0-0'],p=s.players.pilot;p.x=npc.x;p.z=npc.z-18;p.seen=100000;npc.yaw=0;
+ const initial={x:npc.x,z:npc.z};
+ for(let i=1;i<=120&&p.hp===100;i++){p.seen=100000+i*250;advancePatrols(s,p.seen);}
+ assert.ok(p.hp<100);assert.ok(p.damageSerial>0);assert.ok(npc.shotSerial>0);
+ assert.ok(npc.lastTrace);assert.ok(Math.hypot(npc.x-initial.x,npc.z-initial.z)>0);
+});

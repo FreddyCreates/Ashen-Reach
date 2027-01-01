@@ -1,7 +1,9 @@
 import {localHeight,directionAt,tangentFrame} from './planet-geography.mjs';
 import {groundWeapon,armorAbsorb} from './armory.mjs';
+import {GROUND_WEAPONS,weaponState,reloadGround,consumeGroundShot,resolveGroundShot,moveGround,combatIntent} from './ground-combat.mjs';
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const selectedWeapon=ledger=>groundWeapon(ledger).id==='sidearm'?'pulse':groundWeapon(ledger).id;
 const familyNames=['Ferric expedition','Nacre coastal expedition','Cloud deck','Orison basalt expedition'];
 export function expeditionKey(frame){
  const n=frame.up;return frame.body.id+'/'+[n.x,n.y,n.z].map(v=>Math.round(v*frame.body.r/250)).join('/');
@@ -16,27 +18,55 @@ export function createExpedition(j,ledger){
  const frame=tangentFrame(j.body,j.p),key=expeditionKey(frame),done=ledger.expeditions?.[key]===true;
  const valid=(x,z)=>j.body.id%4===0||localHeight(frame,x,z)>2;
  const sites=[];
- for(let i=0;i<64&&sites.length<5;i++){const a=i*2.39996323,r=40+i*3,x=Math.sin(a)*r,z=Math.cos(a)*r;if(valid(x,z))sites.push({x,z,id:sites.length,kind:sites.length<3?'sample':'drone',taken:done,hp:done?0:3})}
- return {frame,key,name:familyNames[j.body.id%4],x:0,z:0,yaw:0,hp:100,clock:0,fire:0,sites,done,notice:'Explore the landing region.',ship:{x:0,z:0}};
+ for(let i=0;i<64&&sites.length<5;i++){const a=i*2.39996323,r=40+i*3,x=Math.sin(a)*r,z=Math.cos(a)*r;if(valid(x,z))sites.push({x,z,id:sites.length,kind:sites.length<3?'sample':'drone',taken:done,hp:done?0:54,anchor:{x,z},yaw:0,weapon:'pulse',radius:1.15,lastFire:0})}
+ return {frame,key,name:familyNames[j.body.id%4],x:0,z:0,yaw:0,hp:100,clock:0,weapon:selectedWeapon(ledger),lastFire:-100000,shotSerial:0,damageSerial:0,traces:[],sites,done,notice:'Explore the landing region.',ship:{x:0,z:0}};
 }
+export function expeditionWeapon(s,ledger){s.weapon=selectedWeapon(ledger);return {...weaponState(s,s.clock*1000),name:groundWeapon(ledger).name}}
+export function reloadExpedition(s,ledger){
+ if(s.hp<=0)return false;expeditionWeapon(s,ledger);
+ if(!reloadGround(s,s.clock*1000))return false;s.notice='Recharging.';return true;
+}
+function trace(s,shot,enemy){s.traces??=[];s.traces.push({...shot.trace,enemy,expires:s.clock+.15});if(s.traces.length>18)s.traces.shift();}
 export function stepExpedition(s,input,dt,ledger){
- dt=clamp(dt,0,.05);s.clock+=dt;s.fire=Math.max(0,s.fire-dt);
+ dt=clamp(dt,0,.05);s.clock+=dt;
+ for(const key of ['recoil','hitFlash','damageFlash'])s[key]=Math.max(0,(s[key]||0)-dt);
+ s.traces=s.traces.filter(b=>b.expires>s.clock);
  if(s.hp<=0)return;
- s.yaw-=clamp(input.turn||0,-1,1)*dt*1.7;
- const move=clamp(input.drive||0,-1,1)*dt*6;
- const x=s.x+Math.sin(s.yaw)*move,z=s.z-Math.cos(s.yaw)*move;
- const height=localHeight(s.frame,x,z),prev=localHeight(s.frame,s.x,s.z);
- if(Math.hypot(x,z)<=12000&&(s.frame.body.id%4===0||height>1)&&Math.abs(height-prev)<Math.max(.35,Math.abs(move)*.85)){s.x=x;s.z=z}
- for(const target of s.sites)if(target.kind==='drone'&&target.hp>0&&dist(s,target)<13)s.hp=Math.max(0,s.hp-dt*(9-armorAbsorb(ledger)));
+ expeditionWeapon(s,ledger);
+ const height=(x,z)=>localHeight(s.frame,x,z),bounds={radius:12000,walkable:(x,z)=>s.frame.body.id%4===0||height(x,z)>1};
+ moveGround(s,input,dt,height,bounds);
+ if(input.fire)fireGround(s,ledger);
+ const now=s.clock*1000;
+ for(const drone of s.sites){
+  if(drone.kind!=='drone'||drone.hp<=0||s.hp<=0)continue;
+  const d=dist(s,drone);
+  if(d>45){
+   const a=drone.id+s.clock*.22,goal={x:drone.anchor.x+Math.sin(a)*5,z:drone.anchor.z+Math.cos(a)*5};
+   const aim=Math.atan2(goal.x-drone.x,-(goal.z-drone.z)),error=Math.atan2(Math.sin(aim-drone.yaw),Math.cos(aim-drone.yaw));
+   moveGround(drone,{turn:clamp(-error/(2.2*Math.max(dt,.01)),-1,1),drive:dist(drone,goal)>1&&Math.abs(error)<.9?.7:0},dt,height,{...bounds,speed:3});continue;
+  }
+  const intent=combatIntent(drone,s,height,now,dt,drone.id%2?1:-1);
+  if(intent.reload)reloadGround(drone,now);
+  // Survey sentinels pause to reacquire after each discharge; faction infantry
+  // uses the full tactical cadence. Both still obey the same weapon cooldown.
+  if(now<(drone.nextFireAttempt||0))intent.fire=false;
+  moveGround(drone,intent,dt,height,{...bounds,speed:3.5});
+  if(intent.fire&&consumeGroundShot(drone,now)==='fired'){
+   drone.nextFireAttempt=now+950;
+   const shot=resolveGroundShot(drone,[s],height);trace(s,shot,true);
+   if(shot.target){s.hp=Math.max(0,s.hp-Math.max(1,GROUND_WEAPONS[drone.weapon].damage-armorAbsorb(ledger)));s.damageSerial++;s.damageFlash=.3;s.notice='Sentinel hit your suit.';}
+  }
+ }
 }
 export function fireGround(s,ledger){
- if(s.hp<=0||s.fire>0)return false;const w=groundWeapon(ledger);s.fire=w.rate;
- let hit=null;
- for(const t of s.sites){if(t.kind!=='drone'||t.hp<=0)continue;const d=dist(s,t);if(d>w.range||d<.01)continue;
- const dot=((t.x-s.x)*Math.sin(s.yaw)-(t.z-s.z)*Math.cos(s.yaw))/d;
- if(dot>.965&&(!hit||dist(s,hit)>d))hit=t}
- if(!hit){s.notice='Pulse discharged.';return false}
- hit.hp=Math.max(0,hit.hp-w.damage);s.notice=hit.hp?'Sentinel hit.':'Sentinel disabled.';return true;
+ if(s.hp<=0)return false;expeditionWeapon(s,ledger);
+ const fired=consumeGroundShot(s,s.clock*1000);
+ if(fired==='recharging'){s.notice='Recharging.';return false}if(fired!=='fired')return false;
+ const shot=resolveGroundShot(s,s.sites.filter(t=>t.kind==='drone'),(x,z)=>localHeight(s.frame,x,z));
+ trace(s,shot,false);s.recoil=.14;s.lastShotResult=shot.result;
+ if(!shot.target){s.notice=shot.result==='Blocked'?'Terrain blocks the shot.':'Pulse discharged.';return false}
+ const hit=shot.target;hit.hp=Math.max(0,hit.hp-GROUND_WEAPONS[s.weapon].damage);s.hitFlash=.18;s.lastShotResult=hit.hp?'Hit':'Defeated';
+ s.notice=hit.hp?'Sentinel hit.':'Sentinel disabled.';return true;
 }
 export function interactGround(s,ledger){
  if(s.hp<=0)return 'Return to ship for recovery.';

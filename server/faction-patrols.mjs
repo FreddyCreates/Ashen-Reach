@@ -1,6 +1,7 @@
 // Persistent faction NPCs use the same movement, firing, defeat and capture rules as humans.
 import {enlist,command} from './shared-universe.mjs';
-import {FACTIONS,CONTROL} from '../dist/warfront-geography.mjs';
+import {FACTIONS,CONTROL,ground} from '../dist/warfront-geography.mjs';
+import {combatIntent} from '../dist/ground-combat.mjs';
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export function seedPatrols(u,now){
  for(let f=0;f<FACTIONS.length;f++)for(let i=0;i<2;i++){
@@ -19,7 +20,8 @@ export function advancePatrols(u,now){
   const goal=enemy||objective,d=distance(p,goal);
   const angle=Math.atan2(goal.x-p.x,-(goal.z-p.z)),error=Math.atan2(Math.sin(angle-p.yaw),Math.cos(angle-p.yaw));
   const dt=Math.min(.25,Math.max(.01,(now-p.lastMove)/1000));
-  issue({type:'input',turn:Math.max(-1,Math.min(1,-error/(2.2*dt))),drive:Math.abs(error)<.9&&d>(enemy?14:5)?1:0,fire:!!enemy&&d<=24});
+  if(enemy){const intent=combatIntent(p,enemy,ground,now,dt,(Math.floor(now/2400)+Number(p.id.endsWith('-1')))%2?1:-1);if(intent.reload)issue({type:'reload'});issue({type:'input',...intent});}
+  else issue({type:'input',turn:Math.max(-1,Math.min(1,-error/(2.2*dt))),drive:Math.abs(error)<.9&&d>5?1:0,fire:false});
   if(!enemy&&d<=8&&u.territory[objective.id]!==p.faction)issue({type:'capture'});
  }
 }

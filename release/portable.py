@@ -11,6 +11,7 @@ import re
 MIME = {".webp": "image/webp", ".png": "image/png", ".ao": "application/octet-stream"}
 IMPORT = re.compile(r"""(?P<prefix>\b(?:from\s*|import\s*))(?P<quote>['"])(?P<target>\./[^'"]+\.(?:mjs|js))(?P=quote)""")
 ADAPT = {
+    "world-orbit-view.mjs": [("loader.load('./art/'+name+'.webp')", "loader.load(ashenAsset('./art/'+name+'.webp'))")],
     "freeroam.mjs": [("new URL('./art/world-'+s.worldId%4+'.webp',import.meta.url).href", "ashenAsset('./art/world-'+s.worldId%4+'.webp')"), ("new URL('./art/'+name+'.webp',import.meta.url)", "ashenAsset('./art/'+name+'.webp')")],
     "mesh-light.mjs": [("fetch('./art/'+key+'.ao')", "fetch(ashenAsset('./art/'+key+'.ao'))")],
     "software-view.mjs": [("new URL('./art/'+name+'.webp',import.meta.url)", "ashenAsset('./art/'+name+'.webp')")],

@@ -25,8 +25,8 @@ export function travel(s,dt,input={}){
  const near=altitude<10000,up=near?normal:s.right.clone().cross(s.forward).normalize();
  if(near){s.forward.addScaledVector(normal,-s.forward.dot(normal));if(s.forward.lengthSq()<1e-7)s.forward.copy(normal).cross(Math.abs(normal.y)<.9?V(0,1,0):V(1,0,0));s.forward.normalize()}
  if(s.aim&&!near){
-  const bearing=s.target.center.clone().sub(s.p).normalize();
-  if(s.target!==b&&bearing.dot(normal)<0&&altitude<b.r){
+  const bearing=(s.navTender?.pad??s.target.center).clone().sub(s.p).normalize();
+  if((s.target!==b||s.navTender)&&bearing.dot(normal)<0&&altitude<b.r){
    bearing.addScaledVector(normal,-bearing.dot(normal));
    if(bearing.lengthSq()<1e-8)bearing.copy(s.right);
    bearing.normalize().addScaledVector(normal,.22).normalize()
@@ -35,17 +35,23 @@ export function travel(s,dt,input={}){
  }
  s.forward.applyAxisAngle(up,-(input.turn||0)*dt*1.3);const r=s.forward.clone().cross(up);if(r.lengthSq()>1e-8)s.right.copy(r.normalize());
  if(!near)s.forward.applyAxisAngle(s.right,(input.pitch||0)*dt);
- const speed=s.cruise?Math.min(2e7,Math.max(16,Math.max(0,altitude)*.65)):120;
+ const speed=input.tactical?240:s.cruise?Math.min(2e7,Math.max(16,Math.max(0,altitude)*.65)):120;
  const drive=input.drive||0,vertical=input.lift||(near&&s.aim?(s.target===b?-1:1)*Math.max(0,drive):0);
- const wanted=s.forward.clone().multiplyScalar(drive*speed).addScaledVector(near?normal:up,vertical*speed);
+ const strafe=input.strafe||0, magnitude=Math.max(1,Math.hypot(drive,vertical,strafe));
+ // Assisted travel uses a deliberate forward-throttle ramp. Short inputs remain
+ // precise; a sustained push crosses planetary-scale distances without a teleport.
+ if(input.manual){s.burn=Math.max(0,Math.min(2.5,(s.burn||0)+(Math.hypot(drive,strafe,vertical)>.45&&!input.brake?dt:-dt*5)))}
+ const boost=input.manual&&s.cruise&&!input.tactical?Math.min(speed,Math.max(240,Math.min(25000,speed*.025))+speed*Math.pow(Math.max(0,(s.burn-.35)/2.15),2)):speed;
+ const wanted=s.forward.clone().multiplyScalar(drive*boost/magnitude).addScaledVector(near?normal:up,vertical*(input.manual?boost:speed)/magnitude).addScaledVector(s.right,strafe*(input.manual?boost:Math.min(speed,240))/magnitude);
+ if(input.brake)wanted.set(0,0,0);
  // Flight assist applies a finite velocity response; cruise rate compresses travel time.
- if(s.cruise)s.v.lerp(wanted,1-Math.exp(-4*dt));
+ if(s.cruise||input.tactical||input.brake)s.v.lerp(wanted,1-Math.exp(-(input.brake?9:4)*dt));
  else {
   for(const body of s.system){
    const to=body.center.clone().sub(s.p),distance=Math.max(body.r,to.length());
    s.v.addScaledVector(to.normalize(),surveyProfile(body.id).gravity*(body.r/distance)**2*dt)
   }
-  s.v.addScaledVector(s.forward,drive*28*dt).addScaledVector(near?normal:up,vertical*28*dt)
+  s.v.addScaledVector(s.forward,drive*28*dt).addScaledVector(near?normal:up,vertical*28*dt).addScaledVector(s.right,strafe*28*dt)
  }
  s.p.addScaledVector(s.v,dt);
  nearest(s);const n=s.p.clone().sub(s.body.center).normalize(),floor=s.body.r+relief(s.body,n)+3;
@@ -112,8 +118,9 @@ function tile(b,f,u,v,w){
 let canvas,ctx,last=0,gl,buffer;
 function initRenderer(){
  canvas=document.createElement('canvas');canvas.className='navigation-display';document.body.prepend(canvas);
- gl=canvas.getContext('webgl',{antialias:true,alpha:false});
+ gl=new URLSearchParams(location.search).get('renderer')==='software'?null:canvas.getContext('webgl',{antialias:false,alpha:false});
  if(!gl){ctx=canvas.getContext('2d');return}
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();const next=canvas.cloneNode(false);canvas.replaceWith(next);canvas=next;gl=null;ctx=canvas.getContext('2d')});
  const program=gl.createProgram();
  for(const [kind,source] of [[gl.VERTEX_SHADER,'attribute vec3 vertex;attribute vec3 tint;varying vec3 color;void main(){gl_Position=vec4(vertex.xy,0.,vertex.z);gl_PointSize=1.5;color=tint;}'],[gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 color;void main(){gl_FragColor=vec4(color,1.);}']]){
   const shader=gl.createShader(kind);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(program,shader)

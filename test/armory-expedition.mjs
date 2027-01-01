@@ -16,7 +16,7 @@ test('landed expedition pays once and returns to actual ship',()=>{
  assert.equal(canDisembark(j),false);j.p.copy(j.body.center).addScaledVector(n,j.body.r+relief(j.body,n)+3);j.alt=3;
  const l={credits:0,armory:restoreArmory()},s=createExpedition(j,l);assert.ok(s);assert.equal(s.sites.length,5);
  stepExpedition(s,{drive:1},.05,l);assert.ok(s.z<0);
- for(const t of s.sites){s.x=t.x;s.z=t.z;if(t.kind==='sample')interactGround(s,l);else{s.z=t.z+10;s.yaw=0;for(let i=0;i<3;i++){s.fire=0;fireGround(s,l)}assert.equal(t.hp,0)}}
+ for(const t of s.sites){s.x=t.x;s.z=t.z;if(t.kind==='sample')interactGround(s,l);else{s.z=t.z+10;s.yaw=0;for(let i=0;i<3;i++){s.clock+=.5;fireGround(s,l)}assert.equal(t.hp,0)}}
  s.x=0;s.z=0;assert.match(settleExpedition(s,l),/90/);assert.equal(l.credits,90);settleExpedition(s,l);assert.equal(l.credits,90);
  assert.equal(createExpedition(j,l).done,true);
 });

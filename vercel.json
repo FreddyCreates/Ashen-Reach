@@ -1,0 +1,11 @@
+{
+  "framework": null,
+  "outputDirectory": "dist",
+  "buildCommand": "node -e \"console.log('Ashen Reach static client ready')\"",
+  "rewrites": [
+    {
+      "source": "/play",
+      "destination": "/fleet.html"
+    }
+  ]
+}

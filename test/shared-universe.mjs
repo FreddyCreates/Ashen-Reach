@@ -8,7 +8,9 @@ test('faction combat, replay-safe loot and contested control',()=>{
  assert.equal(command(s,'a',{type:'capture',seq:1},1000).ok,false);
  assert.equal(command(s,'a',{type:'attack',target:'c',seq:1},1000).ok,false);
  assert.equal(command(s,'a',{type:'move',x:100,z:0,seq:1},1000).ok,false);
- for(let i=1;i<=6;i++)assert.equal(command(s,'a',{type:'attack',target:'b',damage:999,seq:i},i*1000).ok,true);
+ assert.equal(command(s,'a',{type:'attack',target:'b',seq:1},1000).ok,false);
+ s.players.b.z=-3;s.players.b.seen=1000;
+ for(let i=1;i<=6;i++)assert.equal(command(s,'a',{type:'fire',damage:999,seq:i},i*1000).ok,true);
  assert.equal(s.players.b.hp,0);
  assert.deepEqual(s.players.b.inventory,{});
  const id=Object.keys(s.loot)[0];
