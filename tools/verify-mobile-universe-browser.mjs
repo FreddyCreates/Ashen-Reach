@@ -117,7 +117,10 @@ try {
  await holdStick(1.2,0,4500);console.log('Deck walk outward:',await evaluate("document.querySelector('#hud').textContent"));await capture('mobile-carrier-walk');
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])>9"),20000);
  await tap('#world-carrier');assert.ok(await evaluate("document.body.classList.contains('carrier-walk')"));
- await holdStick(-1.2,0,4500);console.log('Deck walk return:',await evaluate("document.querySelector('#hud').textContent"));
+ await holdStick(-1.2,0,4500);
+ // Reboarding requires walking from the aft hatch all the way back to the
+ // parked hull; returning sideways alone must not count as a boarding action.
+ await holdStick(0,1.2,18200);console.log('Deck walk return:',await evaluate("document.querySelector('#hud').textContent"));
  await wait(()=>evaluate("Number(document.querySelector('#hud').textContent.match(/([0-9]+) m to parked ship/)?.[1])<=9"),20000);
  await tap('#world-carrier');await wait(()=>evaluate("!document.body.classList.contains('carrier-walk')&&document.body.classList.contains('world-flight')"));
  await capture('mobile-carrier-return');assert.deepEqual(errors,[]);console.log('Carrier approach, physical deck walk, range-gated reboarding passed.');
